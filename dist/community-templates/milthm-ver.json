@@ -1,0 +1,227 @@
+{
+  "format": "signal-studio",
+  "version": 2,
+  "meta": {
+    "name": "Phigros 第九章雷霆大字（Milthm ver.）",
+    "description": "Phigros 第九章雷霆大字的 Milthm ver. 配置。",
+    "createdAt": null,
+    "updatedAt": null
+  },
+  "options": [
+    {
+      "id": "ez",
+      "label": "DZ",
+      "value": "4"
+    },
+    {
+      "id": "hd",
+      "label": "SK",
+      "value": "9"
+    },
+    {
+      "id": "in",
+      "label": "CB",
+      "value": "13"
+    },
+    {
+      "id": "at",
+      "label": "CL",
+      "value": "14"
+    }
+  ],
+  "design": {
+    "numberSize": 400,
+    "numberWeight": 900,
+    "numberWidth": 1.15,
+    "numberBrightness": 200,
+    "numberGlowRadius": 45,
+    "numberGlowStrength": 0.85,
+    "scanStrength": 0,
+    "scanSpacing": 6,
+    "numberGap": 260,
+    "rowPitch": 300,
+    "finalColumns": 5,
+    "finalColumnGap": 170,
+    "finalWidth": 0.6,
+    "singleScale": 1.45,
+    "labelSize": 24,
+    "labelWeight": 400,
+    "labelBrightness": 224,
+    "labelGlowRadius": 28,
+    "labelGlowStrength": 2,
+    "optionGap": 105,
+    "labelLeft": 60,
+    "labelRight": 660,
+    "labelMaxWidth": 130,
+    "labelExitLeft": 320,
+    "labelExitRight": 260,
+    "centerBrightness": 1,
+    "edgeBrightness": 0.6,
+    "vignetteKnee": 0.74,
+    "motionBlur": 1.75,
+    "glitchStrength": 1.5,
+    "flashBrightness": 216,
+    "washBrightness": 105,
+    "scanLineStrength": 0.09,
+    "scanLineSpacing": 6,
+    "scanLineWidth": 1.5,
+    "noiseStrength": 0.8,
+    "noiseDensity": 120,
+    "noiseBlockSize": 30,
+    "noiseBandStrength": 0.4,
+    "easingCurve": "sigmoid",
+    "easingPower": 4,
+    "sigmoidSteepness": 13,
+    "settleWindow": 0.1,
+    "settleStagger": 0,
+    "introDuration": 0.9,
+    "introSpread": 2.05,
+    "introSize": 1.7,
+    "introBlur": 12,
+    "selectDuration": 0.85,
+    "expandDuration": 0.75,
+    "labelExitDuration": 6.64,
+    "pressStart": 2.033333333333333,
+    "pressDuration": 0.4,
+    "pressFade": 0.1,
+    "pressOpacity": 0.1,
+    "exitLetterSpread": 30,
+    "exitExpandDuration": 0.4,
+    "screenCurve": "curved",
+    "screenCurvature": 0.03,
+    "chromaticStrength": 0.6,
+    "chromaticOffset": 12,
+    "chromaticBandHeight": 36,
+    "shakeAmplitude": 32,
+    "shakeDuration": 0.16,
+    "shakeStart": 7.5,
+    "shakeRepeatStart": 16,
+    "shakeEdge": 0.2,
+    "shakeShoulder": 0.6,
+    "rollSpeed": 1,
+    "placeRatio": 0.25,
+    "placeStagger": 0.32,
+    "speedConverge": 6.7,
+    "pushDuration": 3.7,
+    "revealStagger": 0.28
+  },
+  "preview": {
+    "view": "single",
+    "selectedId": "at",
+    "aspect": "16:9",
+    "framing": "crop"
+  },
+  "timeline": {
+    "duration": 17.507845804988662,
+    "stages": {
+      "intro": 2.93,
+      "select": 1.6699999999999995,
+      "roll": 6.333333333333334,
+      "stable": 2.299999999999999,
+      "glitch": 2.7666666666666675,
+      "exit": 1.507845804988662
+    },
+    "keyframes": [],
+    "zoom": 1,
+    "playhead": 0
+  },
+  "layout": {
+    "mode": "focus",
+    "grid": "auto",
+    "aspect": "16:9",
+    "framing": "crop",
+    "order": [
+      "ez",
+      "hd",
+      "in",
+      "at"
+    ],
+    "selectedId": "at",
+    "page": 0,
+    "spacing": 0,
+    "safeMargin": 0,
+    "minimumScale": 0.4,
+    "carouselIndex": 0,
+    "carouselDuration": 2,
+    "time": 0,
+    "labelFontSize": 28,
+    "numberFontSize": 180,
+    "minimumLabelPixels": 12,
+    "minimumNumberPixels": 48
+  },
+  "audio": {
+    "source": "original",
+    "name": "audio.wav",
+    "mimeType": "audio/wav",
+    "assetId": null,
+    "volume": 1,
+    "muted": false,
+    "trimStart": 0,
+    "trimEnd": null,
+    "timelineStart": 0,
+    "timelineEnd": null,
+    "loop": false,
+    "fadeIn": 0,
+    "fadeOut": 0
+  },
+  "beat": {
+    "enabled": false,
+    "bpm": 120,
+    "offset": 0,
+    "subdivision": 1,
+    "intensity": 0.6,
+    "attack": 0.025,
+    "decay": 0.18,
+    "flash": true,
+    "numberJump": true,
+    "rgbSplit": true,
+    "shake": true,
+    "analysis": "manual"
+  },
+  "theme": {
+    "preset": "original",
+    "colors": {
+      "number": "#ffffff",
+      "text": "#e0e0e0",
+      "glow": "rgba(255, 255, 255, 0.85)",
+      "background": "#000000",
+      "scanline": "rgba(0, 0, 0, 0.09)",
+      "glitch": "#ffffff"
+    }
+  },
+  "typography": {
+    "number": {
+      "family": "Saira",
+      "weight": 900,
+      "size": null,
+      "letterSpacing": 0,
+      "stroke": 0,
+      "shadow": 0
+    },
+    "text": {
+      "family": "Saira",
+      "weight": 400,
+      "size": null,
+      "letterSpacing": 0,
+      "stroke": 0,
+      "shadow": 0
+    },
+    "fonts": []
+  },
+  "layers": [],
+  "export": {
+    "quality": "1080p",
+    "aspect": "16:9",
+    "fps": 30,
+    "bitrateMode": "preset",
+    "qualityPreset": "balanced",
+    "videoBitrate": null,
+    "includeAudio": true,
+    "fileName": "signal-{date}"
+  },
+  "batch": {
+    "fileNameTemplate": "signal-{index}-{label}",
+    "concurrency": 1,
+    "tasks": []
+  }
+}

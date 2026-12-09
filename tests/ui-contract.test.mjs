@@ -32,12 +32,12 @@ test('advanced Studio controls are in a closed secondary dialog',()=>{
   assert.match(html,/<dialog id="advanced-dialog" class="advanced-dialog" aria-labelledby="advanced-title">/);
   assert.doesNotMatch(html,/<dialog id="advanced-dialog"[^>]*\sopen(?:\s|>)/);
 
-  const advanced=section('<dialog id="advanced-dialog"','<dialog id="frame-export-dialog"');
+  const advanced=section('<dialog id="advanced-dialog"','<dialog id="template-dialog"');
   assert.match(advanced,/id="advanced-close"/);
   assert.match(advanced,/id="studio-tabs"[^>]*aria-label="高级功能类别"/);
   assert.doesNotMatch(advanced,/data-panel="content-panel"/);
   for(const panel of ['animation','appearance','audio','layers','project'])assert.match(advanced,new RegExp(`data-panel="${panel}-panel"`));
-  for(const id of ['display-mode','duration-total','keyframe-track','theme-select','number-font-file','audio-file','beat-subdivision','layers-list','template-select','share-create','batch-add-variants'])assert.match(advanced,new RegExp(`id="${id}"`));
+  for(const id of ['display-mode','duration-total','keyframe-track','theme-select','number-font-file','audio-file','beat-subdivision','layers-list','share-create','batch-add-variants'])assert.match(advanced,new RegExp(`id="${id}"`));
 
   assert.match(uiRuntime,/advanced-open/);
   assert.match(uiRuntime,/advanced-dialog/);
@@ -46,6 +46,22 @@ test('advanced Studio controls are in a closed secondary dialog',()=>{
   assert.match(uiRuntime,/advanced-close/);
   assert.match(uiRuntime,/event\.key==='Escape'&&advancedDialog\.open/);
   assert.match(styles,/\.advanced-dialog \.editor-heading h2\{font-size:23px;font-weight:500;margin:3px 0 0\}/);
+});
+
+test('template library is a visible top-level modal outside advanced features',()=>{
+  assert.match(html,/<button id="template-open"[^>]*aria-haspopup="dialog"[^>]*>模板<\/button>/);
+  const advanced=section('<dialog id="advanced-dialog"','<dialog id="template-dialog"');
+  const library=section('<dialog id="template-dialog"','<dialog id="frame-export-dialog"');
+  assert.doesNotMatch(advanced,/id="template-(?:gallery|apply|save|copy|delete|import|export|file)"/);
+  for(const id of ['template-gallery','template-apply','template-save','template-copy','template-delete','template-import','template-export','template-file','template-close'])assert.match(library,new RegExp(`id="${id}"`));
+  assert.doesNotMatch(library,/template-select|<select|class="eyebrow"/);
+  assert.match(uiRuntime,/let selectedTemplateId=BUILT_IN_TEMPLATES\[0\]\?\.id\?\?null/);
+  assert.match(uiRuntime,/find\(item=>item\.id===selectedTemplateId\)/);
+  assert.match(uiRuntime,/templateDialog\.showModal\(\)/);
+  assert.match(uiRuntime,/templateDialog\.addEventListener\('cancel'/);
+  assert.match(uiRuntime,/templateDialog\.addEventListener\('close'/);
+  assert.match(uiRuntime,/event\.key==='Escape'&&templateDialog\.open/);
+  assert.match(styles,/\.template-dialog\{/);
 });
 
 test('export dialog exposes all requested resolutions and MP4 frame rates',()=>{
@@ -74,8 +90,15 @@ test('studio routes export quality and derives the tool option limit from app co
 });
 
 test('studio exposes functional editors for all project feature groups',()=>{
-  for(const id of ['studio-tabs','display-mode','layout-mode','duration-total','keyframe-track','theme-select','number-font-file','audio-file','beat-subdivision','layers-list','template-select','share-create','batch-add-variants'])assert.match(html,new RegExp(`id="${id}"`));
+  for(const id of ['studio-tabs','display-mode','layout-mode','duration-total','keyframe-track','theme-select','number-font-file','audio-file','beat-subdivision','layers-list','share-create','batch-add-variants'])assert.match(html,new RegExp(`id="${id}"`));
   assert.match(html,/layers\.selected\.x/);assert.match(html,/effects\.glitchStrength/);
+  assert.match(html,/id="template-gallery"[^>]*role="list"/);
+  assert.match(studioFeatures,/categoryMessage\(template\.category\)/);
+  assert.match(studioFeatures,/getTemplatePreviewTime\(template\)/);
+  assert.match(html,/data-template-i18n="libraryTitle"/);
+  assert.match(html,/data-template-i18n-aria="galleryLabel"/);
+  assert.match(studioFeatures,/name\.rel='noopener noreferrer'/);
+  assert.match(studioFeatures,/loadCommunityTemplates\(\)/);
 });
 
 test('preview audio starts enabled while retaining an explicit mute control',()=>{

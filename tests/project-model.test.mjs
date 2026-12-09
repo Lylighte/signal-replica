@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {APP_CONFIG} from '../dist/config.js';
 import {DEFAULT_SETTINGS} from '../dist/default-settings.js';
 import {
   DEFAULT_STAGE_DURATIONS,ORIGINAL_SIGNAL_DURATION,PROJECT_VERSION,SIGNAL_REFERENCE_STAGE_BOUNDARIES,STAGE_KEYS,
@@ -11,8 +12,8 @@ import {
   isSupportedKeyframePath,moveKeyframe,normalizeKeyframes,removeKeyframe
 } from '../dist/keyframes.js';
 import {
-  BUILT_IN_TEMPLATES,addCustomTemplate,applyTemplate,createTemplateFromProject,deleteCustomTemplate,
-  duplicateTemplate,exportTemplate,importTemplate,parseCustomTemplates,serializeCustomTemplates,updateCustomTemplate
+  BUILT_IN_TEMPLATES,addCustomTemplate,applyTemplate,createTemplateFromProject,deleteCustomTemplate,getTemplatePreviewTime,
+  duplicateTemplate,exportTemplate,importTemplate,loadCustomTemplates,parseCustomTemplates,saveCustomTemplates,serializeCustomTemplates,updateCustomTemplate
 } from '../dist/templates.js';
 import {createShareUrl,decodeShareFragment,encodeShareFragment,inspectShareLength} from '../dist/share-config.js';
 
@@ -143,13 +144,16 @@ test('share fragments round-trip Unicode but remove local binary references and 
   assert.throws(()=>decodeShareFragment('#signal=v3.bad'),/不支持/);
 });
 
-test('five built-in templates and custom template CRUD are independently reusable',()=>{
-  assert.deepEqual(BUILT_IN_TEMPLATES.map(template=>template.name),['原版 SIGNAL','音游成绩','系统启动','身份认证','数字倒计时']);
-  assert.equal(BUILT_IN_TEMPLATES.length,5);assert.equal(applyTemplate(BUILT_IN_TEMPLATES[4]).preview.aspect,'9:16');
+test('the official template and custom template CRUD are independently reusable',()=>{
+  assert.deepEqual(BUILT_IN_TEMPLATES.map(template=>template.name),['原版 SIGNAL']);
+  assert.equal(BUILT_IN_TEMPLATES.length,1);assert.equal(BUILT_IN_TEMPLATES[0].category,'official');
+  assert.equal(mapProjectTimeToSignalTime(getTemplatePreviewTime(BUILT_IN_TEMPLATES[0]),BUILT_IN_TEMPLATES[0].project.timeline),APP_CONFIG.stillTime);
   const custom=createTemplateFromProject(createDefaultProject(),{id:'mine',name:'我的模板'});
   let list=addCustomTemplate([],custom);assert.equal(list.length,1);
   list=updateCustomTemplate(list,'mine',{name:'改名模板'});assert.equal(list[0].name,'改名模板');
   list=duplicateTemplate(list,'original-signal',{newId:'original-copy',name:'原版副本'});assert.equal(list.length,2);
+  const storage={value:null,getItem(){return this.value;},setItem(_key,value){this.value=value;}};
+  saveCustomTemplates(list,storage);assert.deepEqual(loadCustomTemplates(storage),list);
   const stored=serializeCustomTemplates(list);assert.deepEqual(parseCustomTemplates(stored),list);
   const exported=exportTemplate(list[0]),imported=importTemplate(exported);assert.equal(imported.id,'mine');assert.equal(imported.builtin,false);
   list=deleteCustomTemplate(list,'mine');assert.deepEqual(list.map(template=>template.id),['original-copy']);

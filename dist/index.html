@@ -13,7 +13,7 @@
 <body>
   <header class="app-header">
     <div class="identity"><span class="wordmark">SIGNAL<span class="wordmark-dot">.</span></span></div>
-    <a class="github-link" href="https://github.com/Lylighte/signal-replica" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <div class="header-actions"><button id="template-open" type="button" class="template-open" aria-haspopup="dialog" aria-controls="template-dialog" data-template-i18n="openLibrary">模板</button><a class="github-link" href="https://github.com/Lylighte/signal-replica" target="_blank" rel="noopener noreferrer">GitHub</a></div>
   </header>
   <main class="workspace">
     <section class="preview" aria-label="动画预览">
@@ -89,14 +89,24 @@
         <div class="control-grid"><label>类型<select id="layer-type"><option value="text">文字</option><option value="image">图片 / Logo</option></select></label><label>文字<input id="layer-text" type="text" value="SIGNAL"></label><label>图片<input id="layer-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label><label>文字颜色<input id="layer-color" type="text" value="#ffffff"></label><label>文字字号<input id="layer-font-size" type="number" min="1" max="2000" step="1" value="72"></label><label>X<input id="layer-x" type="number" step="1"></label><label>Y<input id="layer-y" type="number" step="1"></label><label>宽<input id="layer-width" type="number" min="1"></label><label>高<input id="layer-height" type="number" min="1"></label><label>旋转<input id="layer-rotation" type="number" step="1"></label><label>透明度<input id="layer-opacity" type="range" min="0" max="1" step="0.01"></label><label>层级<input id="layer-z" type="number" step="1"></label><label>混合<select id="layer-blend"><option value="source-over">正常</option><option value="screen">滤色</option><option value="lighter">发光叠加</option><option value="multiply">正片叠底</option><option value="overlay">叠加</option></select></label><label>遮罩<select id="layer-mask"><option value="none">无</option><option value="rect">矩形</option><option value="rounded">圆角</option><option value="circle">圆形</option></select></label><label>发光<input id="layer-glow" type="number" min="0" step="1"></label><label>入场<select id="layer-enter"><option value="fade">淡入</option><option value="slide-up">上移</option><option value="scale">缩放</option><option value="none">无</option></select></label><label>入场时长<input id="layer-enter-duration" type="number" min="0" step="0.01" value="0.35"></label><label>退场<select id="layer-exit"><option value="fade">淡出</option><option value="slide-down">下移</option><option value="scale">缩放</option><option value="none">无</option></select></label><label>退场时长<input id="layer-exit-duration" type="number" min="0" step="0.01" value="0.35"></label></div><div class="button-row"><button id="layer-add" type="button">添加</button><button id="layer-delete" type="button">删除</button><button id="layer-up" type="button">上移</button><button id="layer-down" type="button">下移</button></div>
       </section>
       <section id="project-panel" class="studio-panel" hidden>
-        <div class="editor-heading"><div><span class="eyebrow">PROJECT</span><h2>模板、分享与批量</h2></div></div>
-        <p class="advanced-note">项目 JSON 的导入与导出保留在默认内容编辑器中；模板、分享和批量任务在此管理。</p>
-        <details class="studio-group" open><summary>模板库</summary><label class="full-control">模板<select id="template-select"></select></label><div class="button-row"><button id="template-apply" type="button">应用</button><button id="template-save" type="button">保存当前</button><button id="template-copy" type="button">复制</button><button id="template-delete" type="button">删除</button><button id="template-import" type="button">导入</button><button id="template-export" type="button">导出</button></div><input id="template-file" type="file" accept=".json,application/json" hidden></details>
+        <div class="editor-heading"><div><span class="eyebrow">PROJECT</span><h2>分享与批量</h2></div></div>
+        <p class="advanced-note">项目 JSON 的导入与导出保留在默认内容编辑器中；分享和批量任务在此管理。</p>
         <details class="studio-group"><summary>分享配置</summary><textarea id="share-link" rows="4" readonly aria-label="分享链接"></textarea><div class="button-row"><button id="share-create" type="button">生成链接</button><button id="share-copy" type="button">复制</button></div><p id="share-status" class="inline-status"></p></details>
         <details class="studio-group"><summary>批量导出</summary><label class="full-control">文件名模板<input id="batch-filename" type="text" value="signal-{index}-{label}"></label><label class="full-control">批量替换（每行“标签|数字”，替换当前选项）<textarea id="batch-variants" rows="4" placeholder="EZ|10&#10;HD|14"></textarea></label><div id="batch-list" class="batch-list"></div><div class="button-row"><button id="batch-add" type="button">添加当前任务</button><button id="batch-add-variants" type="button">按行批量添加</button><button id="batch-run" type="button">开始队列</button><button id="batch-cancel" type="button">全部取消</button><button id="batch-retry" type="button">重试失败</button><button id="batch-zip" type="button">下载 ZIP</button></div></details>
       </section>
       </div>
       <p id="advanced-status" class="form-status advanced-status" aria-live="polite"></p>
+    </div>
+  </dialog>
+  <dialog id="template-dialog" class="frame-export-dialog template-dialog" aria-labelledby="template-title">
+    <div class="template-dialog-shell">
+      <header class="template-dialog-header"><div><h2 id="template-title" data-template-i18n="libraryTitle">模板库</h2><p data-template-i18n="libraryDescription">浏览官方与社区模板，选择后应用至当前项目。</p></div><button id="template-close" type="button" class="quiet-button" aria-label="关闭模板库" data-template-i18n-aria="closeLibrary">×</button></header>
+      <div class="template-dialog-content">
+        <div id="template-gallery" class="template-gallery" role="list" aria-label="模板列表" data-template-i18n-aria="galleryLabel"></div>
+        <div class="button-row"><button id="template-apply" type="button" data-template-i18n="apply">应用</button><button id="template-save" type="button" data-template-i18n="saveCurrent">保存当前</button><button id="template-copy" type="button" data-template-i18n="copy">复制</button><button id="template-delete" type="button" data-template-i18n="delete">删除</button><button id="template-import" type="button" data-template-i18n="import">导入</button><button id="template-export" type="button" data-template-i18n="export">导出</button></div>
+        <input id="template-file" type="file" accept=".json,application/json" aria-label="导入模板文件" data-template-i18n-aria="fileInput" hidden>
+        <p id="template-status" class="inline-status" aria-live="polite"></p>
+      </div>
     </div>
   </dialog>
   <dialog id="frame-export-dialog" class="frame-export-dialog" aria-labelledby="frame-export-title">
