@@ -33,7 +33,7 @@
       </div>
       <div class="preview-surface">
       <div class="stage" id="stage">
-        <div class="scene-window"><canvas id="scene" width="1920" height="1080" role="img" aria-label="SIGNAL 动画"></canvas><video id="reference" playsinline preload="metadata" hidden aria-label="原片对照"></video></div>
+        <div class="scene-window"><canvas id="scene" width="1920" height="1080" role="img" aria-label="SIGNAL 动画"></canvas></div>
         <div id="loading" class="stage-loading">正在准备字体…</div>
         <button id="exit-fullscreen" class="exit-fullscreen" hidden>退出全屏</button>
       </div>
@@ -42,7 +42,7 @@
       <p id="preview-status" class="design-error" role="status" hidden></p>
       <div class="transport">
         <div class="transport-top">
-          <div class="play-actions"><button id="play" class="play-button" disabled><span class="play-icon" aria-hidden="true">▶</span><span id="play-label">播放</span></button><button id="restart" class="quiet-button">重播</button><button id="still" class="quiet-button">参考静帧</button><button id="sourceView" class="quiet-button" aria-pressed="false">原片对照</button></div>
+          <div class="play-actions"><button id="play" class="play-button" disabled><span class="play-icon" aria-hidden="true">▶</span><span id="play-label">播放</span></button><button id="restart" class="quiet-button">重播</button><button id="still" class="quiet-button">参考静帧</button></div>
           <div class="time"><span id="current-time">04.00</span><span class="time-divider">/</span><span id="total-time">17.40 s</span></div>
         </div>
         <label class="sr-only" for="timeline">动画时间，秒</label><input id="timeline" class="timeline" type="range" min="0" max="17.4" step="any" value="4">
@@ -89,7 +89,7 @@
     <div class="advanced-shell">
       <header class="advanced-header"><div><span class="eyebrow">SIGNAL STUDIO</span><h2 id="advanced-title">高级功能</h2></div><button id="advanced-close" type="button" class="quiet-button" aria-label="关闭高级功能">×</button></header>
       <nav id="studio-tabs" class="studio-tabs advanced-nav" aria-label="高级功能类别">
-        <button data-panel="frames" aria-pressed="true">逐帧对照</button>
+        <button data-panel="frames" aria-pressed="true">关键帧定位</button>
         <button data-panel="options" aria-pressed="false">选项</button>
         <button data-panel="sound-panel" aria-pressed="false">音频</button>
         <button data-panel="project" aria-pressed="false">项目</button>
@@ -97,10 +97,10 @@
       </nav>
       <div class="advanced-body">
         <section id="frames" class="studio-panel">
-          <div class="editor-heading"><div><span class="eyebrow">TIMELINE</span><h2>逐帧对照</h2></div></div>
+          <div class="editor-heading"><div><span class="eyebrow">TIMELINE</span><h2>关键帧定位</h2></div></div>
           <p class="advanced-note">选择关键帧后返回画面。也可以按左右方向键逐帧移动。</p>
           <div class="button-row"><button data-frame="74">灰屏</button><button data-frame="75">反色</button><button data-frame="78">撕裂</button><button data-frame="95">减速</button><button data-frame="120">停稳</button><button data-frame="164">RGB 错位</button><button data-frame="240">滚动</button><button data-frame="300">高位</button><button data-frame="399">高速滚动</button><button data-frame="444">尾段</button><button id="prevFrame" title="上一帧">−1 帧</button><button id="nextFrame" title="下一帧">＋1 帧</button></div>
-          <div class="button-row"><button id="returnMenu">回到开场</button><button id="compare">切换原片对照</button></div>
+          <div class="button-row"><button id="returnMenu">回到开场</button></div>
         </section>
         <section id="options" class="studio-panel" hidden>
           <h2>选项</h2><p class="advanced-note">选择一个选项单独播放，开场标签会按列表顺序出现。</p>
@@ -117,7 +117,7 @@
         </section>
         <section id="help" class="studio-panel" hidden>
           <h2>快捷键</h2><p>空格播放或暂停，R 重播，M 静音，F 全屏，Esc 退出全屏。数字键 1–8 切换选项。</p>
-          <p class="advanced-note">动画包含闪屏和故障特效，可在「反色与闪屏」中独立调节反色、灰屏、撕裂和 RGB 错位。原片对照不应用参数修改。</p>
+          <p class="advanced-note">动画包含闪屏和故障特效，可在「反色与闪屏」中独立调节反色、灰屏、撕裂和 RGB 错位。</p>
         </section>
       </div>
       <p id="advanced-status" class="form-status advanced-status" aria-live="polite"></p>

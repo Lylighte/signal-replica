@@ -23,7 +23,7 @@
   // Local media URLs cannot survive a reload. Fall back honestly to the original track.
   for (const key of KEYS) if (presets[key].audioMode === 'custom') presets[key].audioMode = 'original';
   const customAudio = {};
-  let time = 4, initialStill = true, playing = false, mode = 'render', muted = false;
+  let time = 4, initialStill = true, playing = false, muted = false;
   let lastNow = performance.now(), dirty = true, toastTimer;
   const scene = $('scene'), sceneContext = scene.getContext('2d', {alpha:false});
   const canvas = document.createElement('canvas');
@@ -34,7 +34,6 @@
   let fontsReady = false;
   const frameAt = t => Math.floor(t * 30 + 1e-7);
   const audio = new Audio(); audio.preload = 'auto';
-  const reference = $('reference');
   let audioToken = 0;
   const cfg = () => presets[selected];
   const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
@@ -102,7 +101,7 @@
     $('current-time').textContent = time.toFixed(2).padStart(5, '0');
     const f = Math.min(frameAt(time), 521);
     const phase = f < 30 ? '开场' : f < 74 ? '收拢' : f < 119 ? '滚入' : f < 162 ? '停稳' : f < 265 ? '加速' : f < 350 ? '高位推进' : f < 417 ? '高速滚动' : f < 455 ? '退场' : '黑场';
-    $('stageState').textContent = (mode === 'source' ? cfg().sourcePreset + '.mp4' : phase) + ' · F' + String(f).padStart(3,'0');
+    $('stageState').textContent = phase + ' · F' + String(f).padStart(3,'0');
     $('sound').textContent = muted ? '声音关闭' : '声音开启';
     $('sound').setAttribute('aria-pressed', String(!muted));
   }
@@ -111,31 +110,29 @@
     audio.volume = cfg().volume / 100;
     audio.muted = muted || cfg().audioMode === 'silent';
     audio.playbackRate = cfg().speed;
-    reference.volume = cfg().volume / 100; reference.muted = muted; reference.playbackRate = cfg().speed;
   }
   function setTracks() {
-    ++audioToken; audio.pause(); reference.pause();
+    ++audioToken; audio.pause();
     audio.src = cfg().audioMode === 'custom' && customAudio[selected] ? customAudio[selected].url : 'assets/' + cfg().sourcePreset + '.m4a';
-    reference.src = cfg().sourcePreset + '.mp4';
     applySoundSettings();
   }
   function safeSeek(media, value) { try { media.currentTime = Math.min(value, Number.isFinite(media.duration) ? media.duration : DURATION); } catch { /* metadata is still loading */ } }
   async function playMedia() {
     const token = ++audioToken;
-    const media = mode === 'source' ? reference : audio;
-    if (mode !== 'source' && cfg().audioMode === 'silent') return;
+    const media = audio;
+    if (cfg().audioMode === 'silent') return;
     safeSeek(media, time); applySoundSettings();
     try { if (Number.isFinite(media.duration) && time >= media.duration) return; await media.play(); if (!playing) media.pause(); }
-    catch (error) { if (error.name !== 'AbortError' && token === audioToken && playing) toast(mode === 'source' ? '原视频无法播放，请确认 MP4 与 HTML 在同一文件夹。' : '音频未能播放，请在「声音」中重新选择音轨。'); }
+    catch (error) { if (error.name !== 'AbortError' && token === audioToken && playing) toast('音频未能播放，请在「声音」中重新选择音轨。'); }
   }
-  function pause() { playing = false; ++audioToken; audio.pause(); reference.pause(); updateTransport(); dirty = true; }
+  function pause() { playing = false; ++audioToken; audio.pause(); updateTransport(); dirty = true; }
   function play() {
     if (time >= DURATION || initialStill) time = 0;
     initialStill = false;
     playing = true; lastNow = performance.now(); dirty = true; updateTransport(); playMedia();
   }
   function restart() { time = 0; play(); }
-  function seek(value, still = false) { initialStill = still; time = clamp(value, 0, DURATION); safeSeek(audio, time); safeSeek(reference, playing ? time : Math.min(DURATION,(frameAt(time)+.25)/30)); lastNow = performance.now(); dirty = true; updateTransport(); }
+  function seek(value, still = false) { initialStill = still; time = clamp(value, 0, DURATION); safeSeek(audio, time); lastNow = performance.now(); dirty = true; updateTransport(); }
   function select(key) {
     if (!KEYS.includes(key)) return;
     pause();
@@ -145,23 +142,9 @@
     save();
     seek(time, initialStill);
   }
-  function switchMode(value) {
-    if (mode === value) return;
-    const resume = playing;
-    pause();
-    mode = value;
-    scene.hidden = mode === 'source';
-    reference.hidden = !scene.hidden;
-    $('sourceView').setAttribute('aria-pressed', String(scene.hidden));
-    $('sourceView').textContent = scene.hidden ? '实时动画' : '原片对照';
-    $('export-frames').disabled = scene.hidden || !fontsReady;
-    seek(time, initialStill);
-    if (resume) play();
-  }
   function setView(value) {
     view = value;
     if (view === 'single') gridRenderers.clear();
-    switchMode('render');
     $('view-grid').setAttribute('aria-pressed', String(view === 'grid'));
     $('view-single').setAttribute('aria-pressed', String(view === 'single'));
     $('single-select-wrap').hidden = view !== 'single';
@@ -182,7 +165,7 @@
   }
 
   // Keep each reel at its calibrated 960 × 720. Layout and export only scale
-  // completed frames. The source video never enters the animation canvas.
+  // completed frames.
   function draw(t, output = sceneContext) {
     if (!fontsReady) return;
     const {width, height} = output.canvas;
@@ -233,28 +216,21 @@
     const elapsed = Math.max(0, (now - lastNow) / 1000); lastNow = now;
     if (playing) {
       const previous = frameAt(time);
-      if (mode === 'source') {
-        if (!reference.paused && !reference.seeking) time = reference.currentTime;
-      } else {
-        // Once the media clock is moving, it is the master clock. Silent / exhausted
-        // custom tracks use wall time so a short upload cannot freeze the animation.
-        if (!audio.paused && !audio.ended && audio.readyState >= 2) time = audio.currentTime;
-        else time += elapsed * cfg().speed;
-      }
+      // Once the media clock is moving, it is the master clock. Silent / exhausted
+      // custom tracks use wall time so a short upload cannot freeze the animation.
+      if (!audio.paused && !audio.ended && audio.readyState >= 2) time = audio.currentTime;
+      else time += elapsed * cfg().speed;
       time = Math.min(time, DURATION);
       if (time >= DURATION - .015) { if (cfg().ending === 'loop') restart(); else { time = DURATION; pause(); } }
       if (previous !== frameAt(time)) dirty = true;
     }
     if (dirty) {
-      if (mode === 'render') draw(time);
+      draw(time);
       updateTransport();
       dirty = false;
     }
     requestAnimationFrame(tick);
   }
-  reference.addEventListener('ended', () => { if (mode === 'source' && playing) { if (cfg().ending === 'loop') restart(); else {time = DURATION; pause();} } });
-  reference.addEventListener('loadedmetadata', () => { if (mode === 'source') safeSeek(reference, playing ? time : Math.min(DURATION,(frameAt(time)+.25)/30)); });
-  reference.addEventListener('error', () => { if (mode === 'source') {pause(); toast('无法打开原视频，请将四个 MP4 保留在 HTML 同级目录。');} });
   document.addEventListener('visibilitychange', () => { if (document.hidden && playing) pause(); });
 
   function optionLabel(key) {
@@ -307,7 +283,6 @@
             number.title = '仅限英文字母或数字，最多 ' + MAX_CHARS + ' 字';
           }
           if (key !== selected) select(key);
-          switchMode('render');
           if (input === name) {
             if (c.leftText === '<' + c.menuText) $('leftText').value = c.leftText = '<' + name.value;
             c.menuText = name.value;
@@ -354,7 +329,6 @@
     presets[key].menuText = 'NEW ' + index;
     presets[key].leftText = '<NEW ' + index;
     KEYS.push(key);
-    switchMode('render');
     renderOptions();
     select(key);
     seek(4, true);
@@ -369,9 +343,7 @@
   $('still').onclick = () => { pause(); seek(4); };
   $('timeline').oninput = e => seek(+e.target.value);
   $('sound').onclick = () => { muted = !muted; applySoundSettings(); updateTransport(); };
-  $('sourceView').onclick = () => switchMode(mode === 'source' ? 'render' : 'source');
-  $('compare').onclick = () => { closeAdvanced(); $('sourceView').click(); };
-  $('returnMenu').onclick = () => { closeAdvanced(); pause(); switchMode('render'); seek(0); };
+  $('returnMenu').onclick = () => { closeAdvanced(); pause(); seek(0); };
   function jump(frame) { closeAdvanced(); pause(); seek(frame / 30); }
   for (const b of document.querySelectorAll('[data-frame]')) b.onclick = () => jump(+b.dataset.frame);
   $('prevFrame').onclick = () => jump(frameAt(time) - 1);
@@ -444,7 +416,6 @@
       }
       applySoundSettings();
       if (!['audioMode', 'sourcePreset', 'volume', 'ending', 'speed'].includes(field)) {
-        switchMode('render');
         if (!playing) {
           const f = frameAt(time);
           const target = frameForControl(field, f);
@@ -489,7 +460,6 @@
   function projectData() { return {version: 2, keys: KEYS, selected, presets, aspect, view}; }
   function replaceProject(keys, next, id) {
     pause();
-    switchMode('render');
     gridRenderers.clear();
     for (const key of Object.keys(customAudio)) {
       if (keys.includes(key)) continue;
@@ -687,13 +657,13 @@
     dirty = true;
     $('loading').hidden = true;
     $('play').disabled = false;
-    $('export-frames').disabled = mode === 'source';
+    $('export-frames').disabled = false;
     // Prepare one glyph per idle slice before the first flash. No work is
     // scheduled during a roll, and the clock never waits for this cache.
     const digits=Array.from(new Set('1'+displayText(cfg().mainText)+'084729356')).filter(d=>/^[0-9]$/.test(d));
     const idle=window.requestIdleCallback || (fn=>setTimeout(fn,40));
     function prepare() {
-      if ((playing && time>=2.3) || mode!=='render')return;
+      if (playing && time>=2.3)return;
       if (digits.length) {
         renderer.warmup(cfg(),digits.shift());
         idle(prepare);

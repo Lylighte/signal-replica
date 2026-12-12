@@ -1,7 +1,7 @@
 # SIGNAL / 信号动画工作台
 
 双击 `index.html`，用 Edge、Chrome 或 Firefox 打开。无需安装依赖，无需联网。
-请将根目录中的 HTML、JS、CSS 文件和 assets 文件夹放在一起。逐帧原片对照还需要同目录的四个 MP4。
+请将根目录中的 HTML、JS、CSS 文件和 assets 文件夹放在一起。
 
 ## 使用
 
@@ -15,11 +15,11 @@
 - 「导出…」支持 MP4、PNG 帧序列 ZIP、GIF。编辑器和导出共用同一套复刻动画、图层与时间轴。动画按 960 × 720 的基准尺寸合成后放入目标画幅，视频编码受浏览器的 WebCodecs 支持限制。
 - 编辑时自动保存在浏览器本地。可导入 SIGNAL Studio v1 / v2 和旧工作台 JSON。旧工作台的独立设置仍保存在原有存储项，主工作室从选中项转换全局样式。旧值中的非字母数字会被过滤，完全没有有效字符时主工作室使用 0。旧配置未被覆盖。自定义音频、字体和图片文件需在重新打开后再次选择。
 
-## 逐帧对照
+## 独立动画编辑器
 
 直接打开 `replica.html` 可使用独立参数编辑器和单帧 PNG 导出。该页和主工作室分别保存配置。
 
-- 「原片对照」播放对应的本地视频。「高级功能 → 逐帧对照」可以定位灰屏、反色、撕裂、RGB 错位和高速滚动等关键帧。
+- 「高级功能 → 关键帧定位」可以定位灰屏、反色、撕裂、RGB 错位和高速滚动等关键帧。
 - 「反色与闪屏」可以独立调节反色、灰屏、撕裂和 RGB 错位。F075 默认浅底深字，灰屏强度为 0 时仍保留反色。
 - 「播放与声音」可以选择原片音轨、本地音频、音量、速度和结束行为。快捷键 R 重播，M 静音，F 全屏，数字键 1–8 切换选项。
 
@@ -27,7 +27,7 @@
 
 根据文件夹中的四段 960×720、约 17.4 秒的视频关键帧重建：菜单收拢、灰白闪屏、撕裂反色、数字显现、RGB 故障脉冲、不同速度的数字滚轮、高位列渐入右推、纵向拖影和黑场结束。采用浏览器 Canvas 实时绘制，不是将视频作为可编辑动画播放。标签使用用户提供的 Saira Light（300），数字以 Saira ExtraBold（800）为基础，0、1、4、7、8 另用 Canvas 路径校正大字号轮廓，本地内置；中文使用系统中文字体回退。视觉仍为近似重建；四段默认音效直接来自对应原片。
 
-「原片对照」可直接切换到同一时间点的原视频。预览保持原片 30 fps，帧编号从 0 开始，播放由音轨时钟驱动，静音模式或短音轨结束后用本地时钟继续。较慢设备可能跳过显示帧，逐帧定位与离线预览不受影响。
+预览保持原片 30 fps，帧编号从 0 开始，播放由音轨时钟驱动，静音模式或短音轨结束后用本地时钟继续。较慢设备可能跳过显示帧，逐帧定位与离线预览不受影响。
 
 ### 时间轴
 
@@ -44,7 +44,7 @@
 
 ### 成片
 
-本地生成的 `previews/` 目录未纳入 Git，可通过下方脚本生成四个默认预设的离线渲染 MP4（960×720，30 fps，522 帧，17.4 秒）以及 `AT-comparison.mp4`（左原片，右实时渲染器离线输出）。页面不读取这些文件。动画包含快速闪屏，若需减少闪烁，可在「反色与闪屏」中降低各项强度。
+本地生成的 `previews/` 目录未纳入 Git，可通过下方脚本生成四个默认预设的离线渲染 MP4（960×720，30 fps，522 帧，17.4 秒）。页面不读取这些文件。动画包含快速闪屏，若需减少闪烁，可在「反色与闪屏」中降低各项强度。
 
 ## 开源来源
 
@@ -60,7 +60,7 @@ Saira 字体采用 SIL Open Font License，见 `assets/Saira-OFL.txt`。
 - studio.bundle.js、studio.css 由工作室源码和本地适配脚本构建
 - studio-motion.js 将时间轴、图层和工作室参数连接到复刻动画
 - reel-symbols.js 管理字母数字输入、大小写和滚轮字符集
-- replica.html 为独立的原片对照编辑器
+- replica.html 为独立的动画编辑器
 - `styles.css` 和 `layout.css` 提供上游工作台布局和响应式样式
 - `gif-codec.js` 使用上游的 GIF 调色板与编码器
 - `signal-settings.js` 管理参数范围、默认值和旧配置转换
@@ -71,7 +71,6 @@ Saira 字体采用 SIL Open Font License，见 `assets/Saira-OFL.txt`。
 - `reference-effects.js`：按原片重新实现的闪屏、撕裂和色散合成器
 - `assets/Saira-*.ttf`：界面可变字体与动画 Light / ExtraBold 字体
 - `assets/*.m4a`：从对应 MP4 提取的原始音轨
-- `EZ.mp4`、`HD.mp4`、`IN.mp4`、`AT.mp4`：原片对照
 - `analysis/`：构建脚本与自动化测试；运行页面不需要此目录
 
 关闭页面或切换到后台时会停止播放。浏览器限制声音自动播放，因此首次播放由播放按钮或快捷键触发。如果浏览器禁止本地存储，仍可使用 JSON 导出备份。
@@ -89,4 +88,4 @@ Saira 字体采用 SIL Open Font License，见 `assets/Saira-OFL.txt`。
 - `node analysis/render-offline.cjs` 使用 @napi-rs/canvas 检查跳帧、文字、特效与黑场。
 - `node analysis/check.cjs` 使用 Playwright 和 Edge 检查本地页面。
 - `node analysis/preview.cjs AT EZ HD IN` 用 Node Canvas 逐帧重绘，调用 Python imageio-ffmpeg 提供的 FFmpeg 编码并封装现有音轨。
-- `python analysis/verify-previews.py` 使用 OpenCV、NumPy 与 imageio-ffmpeg 检查四段预览、生成 AT 对照并记录亮度误差。
+- `python analysis/verify-previews.py` 使用 OpenCV 检查四段导出动画的尺寸、帧率和帧数。

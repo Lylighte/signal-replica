@@ -57,10 +57,7 @@ body{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:colu
   .timeline{margin:4px 0}
 }
 
-/* Local reference player and transport additions. */
-.scene-window video{display:block;width:100%;height:100%;object-fit:contain;background:#000}
 .timeline{background:linear-gradient(to right,var(--accent) var(--fill,0%),#35373b var(--fill,0%))}
-#sourceView[aria-pressed=true]{color:var(--accent)}
 #stageState{margin-left:18px;font-variant-numeric:tabular-nums}
 .design-group .full-control{margin-bottom:16px}
 .design-group input[type=file]{height:auto;padding:6px}

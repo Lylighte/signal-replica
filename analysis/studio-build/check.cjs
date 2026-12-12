@@ -116,7 +116,11 @@ async function check(){
   console.log('PASS: all upstream IDs, '+fields.length+' settings, '+tabs.length+' advanced tabs, mixed-case input, saved project, legacy import, layer, batch and templates.');
   w.close();
   const local=create('replica.html');
+  const track=new local.w.Audio();
+  local.w.Audio=function(){return track;};
   local.load();await wait();
+  assert.equal(local.d.querySelector('video, #sourceView, #compare'),null);
+  assert.match(track.src,/\/assets\/(AT|EZ|HD|IN)\.m4a$/);
   const value=local.d.querySelector('.number-input');
   value.value='123四ab';value.dispatchEvent(new local.w.Event('input'));
   assert.equal(value.value,'123a');assert.equal(errors.length,0,errors.join('\n'));
