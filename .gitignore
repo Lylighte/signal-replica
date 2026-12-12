@@ -11,7 +11,9 @@ __pycache__/
 !/analysis/motion-study/
 !/analysis/exported.json
 !/analysis/check-settings.cjs
-!/analysis/check.cjs
+!/analysis/geometry/
+/analysis/geometry/*
+!/analysis/geometry/check-core.cjs
 !/analysis/render-offline.cjs
 !/analysis/preview.cjs
 !/analysis/verify-previews.py

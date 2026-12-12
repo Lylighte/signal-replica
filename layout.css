@@ -58,17 +58,6 @@ body{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:colu
 }
 
 .timeline{background:linear-gradient(to right,var(--accent) var(--fill,0%),#35373b var(--fill,0%))}
-#stageState{margin-left:18px;font-variant-numeric:tabular-nums}
-.design-group .full-control{margin-bottom:16px}
-.design-group input[type=file]{height:auto;padding:6px}
-.design-group textarea{height:78px;resize:vertical}
-.design-group input[type=color]{cursor:pointer}
-.template-card-heading{margin:6px}
-.legacy-text{margin-right:auto;font-size:11px;color:var(--muted)}
-#toast{position:fixed;z-index:20;bottom:20px;left:50%;transform:translateX(-50%);max-width:90vw;
-  padding:10px 16px;border-radius:6px;background:#282c30;border:1px solid #454b50;color:#e7e8e8;
-  font-size:13px;pointer-events:none;opacity:0;transition:opacity .15s}
-#toast.visible{opacity:1}
 @media(max-width:1000px){
   .play-actions{gap:6px}
   .play-actions .quiet-button{font-size:12px}
