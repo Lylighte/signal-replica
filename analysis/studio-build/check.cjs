@@ -18,7 +18,7 @@ function create(file){
   w.HTMLCanvasElement.prototype.getContext=function(type){
     if(type!=='2d')return null;
     const gradient=()=>({addColorStop:noop});
-    return this.mock??=new Proxy({canvas:this,createRadialGradient:gradient,createLinearGradient:gradient,
+    return this.mock??=new Proxy({canvas:this,filter:'none',createRadialGradient:gradient,createLinearGradient:gradient,
       measureText:()=>({width:80,actualBoundingBoxAscent:65,actualBoundingBoxDescent:5,actualBoundingBoxLeft:40,actualBoundingBoxRight:40}),
       getImageData:()=>({data:new Uint8ClampedArray(4)}),createImageData:()=>({data:new Uint8ClampedArray(4)})},
       {get:(obj,key)=>key in obj?obj[key]:noop});
@@ -49,7 +49,7 @@ async function check(){
   const input=d.querySelector('.number-input');
   input.value='A中z7-9Z';input.dispatchEvent(new w.Event('input'));
   assert.equal(input.value,'Az79');assert.equal(api.getProject().options[0].value,'Az79');
-  assert.equal(api.getProject().timeline.duration.toFixed(2),'17.51');
+  assert.ok(Math.abs(api.getProject().timeline.duration-17.507845804988662)<1e-7);
   const pick=id=>{$('side-option').value=id;$('side-option').dispatchEvent(new w.Event('change'));};
   const side=(name,v)=>{$('side-'+name).value=v;$('side-'+name).dispatchEvent(new w.Event('input'));};
   pick('ez');assert.equal($('side-left').value,'<EZ');assert.equal($('side-right').value,'>');
@@ -71,7 +71,24 @@ async function check(){
   assert.equal(entrance.at(-1).spread,design.introSpread);
   assert.equal(entrance.at(-1).blur,design.introBlur);
   assert.equal($('preview-frame').value,'0000');
-  api.seek(1);assert.equal(entrance.at(-1).scale,1);
+  assert.equal(design.introDuration,.9);
+  // The original quadratic ease-out completes 75% of the change at half time.
+  change('preview-fps','60');
+  for(const tick of [9,18,27,36,45]){
+    api.seek(tick/60);
+    const remaining=(1-tick/54)**2;
+    const current=entrance.at(-1);
+    for(const [key,start,end] of [['scale',design.introSize,1],['blur',design.introBlur,0],
+      ['spread',design.introSpread,1],['alpha',.78,1]]){
+      assert.ok(Math.abs(current[key]-(end+(start-end)*remaining))<1e-6,key+' easing at '+tick);
+    }
+  }
+  change('preview-fps','30');
+  api.seek(26/30);assert.ok(entrance.at(-1).scale>1);
+  api.seek(27/30);
+  assert.equal(entrance.at(-1).scale,1);
+  assert.equal(entrance.at(-1).blur,0);
+  assert.equal(entrance.at(-1).spread,1);
   api.seek(64/30);assert.equal(entrance.at(-1).selectedOpacity,design.pressOpacity);
   api.seek(74/30);assert.equal(entrance.at(-1).selectedOpacity,1);
   api.seek(137/30);assert.equal(seen.length,0);
