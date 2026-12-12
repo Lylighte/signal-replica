@@ -217,8 +217,8 @@
       frame=58+Math.round(eased*15);
     }
     const count = options.length;
-    const intro=d ? 1-clamp(sourceFrame/Math.max(1,30*d.introDuration)) : 0;
-    const spreadFactor=d ? 1+(d.introSpread-2.05)*intro*.4 : 1;
+    const entrance=c.entrance;
+    const spreadFactor=entrance?.spread ?? 1;
     const xs = positions(count).map(x => 480 + (x - 480) * (c.introGap ?? 100) / 100*spreadFactor);
     const active = Math.max(0, options.findIndex(o => o.id === selected));
     const progress = active === 3 && count === 4
@@ -226,14 +226,12 @@
       : sample(center, frame - 15) / 204.5;
     const drift = (480 - xs[active]) * progress;
     const spread = sample(open, frame - 58);
-    const elapsed=sourceFrame-(d?Math.max(0,d.pressStart*30-61):0);
-    const duration=d?d.pressDuration*30:12, fade=d?Math.max(.1,d.pressFade*30):3;
-    const press = clamp(Math.min(elapsed, duration-elapsed)/fade) * (c.pressDepth ?? 100) / 100;
-    const zoom = (c.introSize ?? 100) / 100;
+    const press=entrance ? 1-entrance.selectedOpacity :
+      clamp(Math.min(sourceFrame-61,73-sourceFrame)/3)*(c.pressDepth??100)/100;
+    const zoom=(c.introSize??100)/100*(entrance?.scale??1);
     const haloY = zoom * (c.haloHeight ?? 100) / 100 * (d ? Math.max(.2,d.labelGlowRadius/28) : 1);
-    const glow = d ? c.labelGlow*Math.max(.05,1+(d.introBlur-12)*intro/12) : c.glow / 60;
+    const glow=d ? c.labelGlow : c.glow/60;
     ctx.save();
-    if(d && d.introBlur>12 && intro>0)ctx.filter='blur('+((d.introBlur-12)*intro)+'px)';
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = clamp(mix(.29, active <= 1 ? 1 : .69, clamp((frame - 27) / 9)) * glow);
     ctx.drawImage(field, 0, 0);
@@ -243,6 +241,7 @@
       const {letters, offsets, scale: fit} = layout(option.label, count);
       const scale = fit * zoom;
       const dim = chosen ? press : 0;
+      const opacity=entrance ? entrance.alpha*(1-dim) : 1;
       // Separated letters lose their neighbours' glow. Compensate as
       // tracking grows, without brightening whole words in transit.
       const tracking = chosen || count !== 4 ? 0 :
@@ -266,10 +265,13 @@
         const x = xs[index] + shift + offsets[j] * zoom;
         if (x < -half || x > 960 + half) return;
         const light = clamp((1 - .97 * ((x - 480) / 480) ** 2)*(d?d.labelBrightness/224:1));
-        ctx.globalAlpha = light * (.34 + .42 * Math.max(0, 1 - glow) + isolation * .16) * (1 - dim * .57);
+        ctx.globalAlpha = light * (.34 + .42 * Math.max(0, 1 - glow) + isolation * .16) * (entrance ? opacity : 1 - dim * .57);
+        // Defocus only the stroke. The wide, flat bloom stays on its own layer.
+        if(entrance?.blur>.05)ctx.filter='blur('+(entrance.blur*4/3)+'px)';
         ctx.drawImage(core, x - 24 * scale, 364 - 24 * zoom, 48 * scale, 48 * zoom);
+        if(entrance?.blur>.05)ctx.filter='none';
         if (glow > 0) {
-          const alpha = light * (1 - dim * .96) * glow * (.96 + isolation * .19);
+          const alpha = light * (entrance ? opacity : 1 - dim * .96) * glow * (.96 + isolation * .19);
           ctx.globalAlpha = clamp(alpha);
           ctx.drawImage(halo, x - half * scale, 364 - half * haloY, size * scale, size * haloY);
           if (alpha > 1) {

@@ -21,6 +21,20 @@ edit(html,'<script type="module" src="studio.js"></script>',[
 edit(html,'<link rel="stylesheet" href="styles.css">','<link rel="stylesheet" href="studio.css">');
 edit(html,'<audio id="soundtrack" src="assets/audio.wav"','<audio id="soundtrack"');
 const studio='studio.js';
+edit(html,'<div class="transport-bottom">',`<div class="transport-bottom">
+          <div class="frame-controls">
+            <label title="输入帧号并按回车跳转">F<input id="preview-frame" type="text" inputmode="numeric" aria-label="当前帧" value="0120" autocomplete="off"></label>
+            <label title="预览帧率（1–165），导出时可单独选择"><input id="preview-fps" type="number" min="1" max="165" step="1" value="30" aria-label="预览帧率"> FPS</label>
+          </div>`);
+edit(html,'id="timeline" class="timeline" type="range" min="0" max="17.5" step="0.01"',
+  'id="timeline" class="timeline" type="range" min="0" max="17.5" step="any"');
+edit(studio,'function phaseLabel(){',fs.readFileSync(path.join(__dirname,'preview-clock.js'),'utf8')+'\nfunction phaseLabel(){');
+edit(studio,'state.time,{images:layerImages}),effective=', 'previewIndex()/previewFps,{images:layerImages}),effective=');
+edit(studio,"$('current-time').textContent=", "syncFrameNumber();$('current-time').textContent=");
+edit(studio,'if(state.sound)syncAudioToProjectTime(state.time,true);draw();',
+  'if(state.sound)syncAudioToProjectTime(state.time,true);if(previewIndex()!==lastPreviewIndex||state.time>=projectDuration())draw();');
+edit(studio,"seek(clamp(state.time+(e.code==='ArrowRight'?1:-1)/30,0,projectDuration()))",
+  "seekPreviewFrame(previewIndex()+(e.code==='ArrowRight'?1:-1))");
 // Use one limit for the content editor, import validation and layout.
 edit('config.js','maxOptions: 16','maxOptions: window.SignalSettings.MAX_OPTIONS');
 edit('studio-layout.js','MAX_STUDIO_OPTIONS=16','MAX_STUDIO_OPTIONS=window.SignalSettings.MAX_OPTIONS');
@@ -31,8 +45,8 @@ edit(studio,"$('option-count').textContent="+String.fromCharCode(96)+'${state.op
 edit(studio,"$('add-option').disabled=state.options.length>=APP_CONFIG.maxOptions;",
   "$('add-option').disabled=state.options.length>=APP_CONFIG.maxOptions;$('add-option').textContent=$('add-option').disabled?'已达 '+APP_CONFIG.maxOptions+' 项上限':'＋ 添加选项';");
 edit(studio,"const $=id=>document.getElementById(id)", "import {originalTrack} from './reference-tracks.js';\nconst $=id=>document.getElementById(id)");
-edit(studio,"'assets/audio.wav':source", "originalTrack(state.options,state.selectedId):source");
-edit(studio,"rebuildPreviewRenderer();$('timeline').max=", "audio.src=originalTrack(state.options,state.selectedId);\nrebuildPreviewRenderer();$('timeline').max=");
+edit(studio,"'assets/audio.wav':source", "originalTrack():source");
+edit(studio,"rebuildPreviewRenderer();$('timeline').max=", "audio.src=originalTrack();\nrebuildPreviewRenderer();$('timeline').max=");
 edit(studio,"value.inputMode='numeric';value.maxLength=4;", "value.inputMode='text';value.autocapitalize='off';value.spellcheck=false;value.title='1–4 位英文字母或数字，区分大小写';");
 edit(studio,'} 数字'+String.fromCharCode(96), '} 字母或数字'+String.fromCharCode(96));
 edit(studio,"input.addEventListener('input',()=>{\n        if(locked)return;",[
@@ -94,12 +108,8 @@ edit('config.js','return { id: option.id, label, value };',[
   "  if(['EZ','HD','IN','AT'].includes(option.sourcePreset))result.sourcePreset=option.sourcePreset;",
   '  return result;'
 ].join('\n'));
-edit('config.js','duration: 17.507845804988662, stillTime: at(4.5)','duration: 17.4, stillTime: 4');
-edit('config.js','selectStart:2.93, selectEnd:3.63, expandStart:at(2.12), expandEnd:at(3.42), numberAppear:at(74/30), flashEnd:at(94/30), numberSettle:at(3.55)',
-  'selectStart:.5, selectEnd:58/30, expandStart:58/30, expandEnd:85/30, numberAppear:74/30, flashEnd:94/30, numberSettle:110/30');
-edit('config.js','[[at(73/30),at(81/30)],[at(85/30),at(94/30)]]','[[74/30,82/30],[86/30,95/30]]');
-edit('config.js','rollStart:at(5.9), sideStart:at(8.8), sideEnd:at(11.1), labelExitEnd:at(11.6), exposureStart:at(10), exitStart:16.0, exitEnd:17.42, fadeStart:17.35, blankAt:17.45',
-  'rollStart:164/30, sideStart:262/30, sideEnd:358/30, labelExitEnd:321/30, exposureStart:350/30, exitStart:417/30, exitEnd:455/30, fadeStart:455/30, blankAt:457/30');
+// Use the full WAV duration and the upstream project clock.
+edit('config.js','stillTime: at(4.5)','stillTime: at(4)');
 // Use the original studio layout, option transforms, layer compositor and beat effects.
 const engine='engine.js';
 function replaceBlock(file,begin,end,body){
@@ -107,8 +117,17 @@ function replaceBlock(file,begin,end,body){
   if(a<0||b<0)throw Error('Upstream block changed: '+begin);
   edit(file,s.slice(a,b),body);
 }
-replaceBlock(engine,'  panel(ctx,option,allOptions,time){','  glitchIntensity(time){',
-  '  panel(ctx,option,allOptions,time){window.SignalStudioMotion.panel(this,ctx,option,allOptions,time);}\n');
+// Use the upstream motion curves, but keep every opening glyph on the
+// same calibrated canvas from the very first frame through the split.
+replaceBlock(engine,'  panel(ctx,option,allOptions,time){','  glitchIntensity(time){',`
+  panel(ctx,option,allOptions,time){
+    const entrance=time<MOTION.numberAppear ? {
+      ...optionEntrance(time,this.design),
+      selectedOpacity:selectedOptionOpacity(time,this.design)
+    } : null;
+    window.SignalStudioMotion.panel(this,ctx,option,allOptions,time-64/30,entrance);
+  }
+`);
 replaceBlock(engine,'    if(t>MOTION.rollStart+.3','    const rgb=clamp(',
   "    output.drawImage(this.frame,0,0);\n    window.SignalStudioMotion.interference(this,output,t,effect);\n    const entranceGlitch=entryGlitch(t);\n");
 edit(engine,'    output.drawImage(this.scanlines,0,0);','    if(design.scanLineWidth!==1.5 || scene.theme?.scanlineColor!==\'rgba(0,0,0,0.09)\')output.drawImage(this.scanlines,0,0);');
@@ -129,15 +148,7 @@ edit(studio,'function seek(time){','let firstStill=true;\nfunction seek(time){\n
 edit(studio,'if(state.time>=projectDuration())state.time=0;', 'if(firstStill||state.time>=projectDuration())state.time=0;firstStill=false;');
 edit(studio,"document.fonts.load('400 24px Saira')","document.fonts.load('400 24px Saira'),document.fonts.load('300 32px ReferenceSaira'),document.fonts.load('800 320px ReferenceSaira')");
 edit(studio,'function emitProjectChange(){window.dispatchEvent','function emitProjectChange(){syncProjectAudioElement();window.dispatchEvent');
-edit('video-export.js','loadOriginalAudio({start,end,settings,projectDuration,signal})','loadOriginalAudio({start,end,settings,projectDuration,signal,options,selectedId})');
-edit('video-export.js','fetch(AUDIO_URL,','fetch(originalTrack(options,selectedId),');
-replaceBlock('video-export.js','  const source=createWavAudioBufferSlice(bytes,','\n}',[
-  '  const codec=new OfflineAudioContext(2,1,44100);',
-  '  const buffer=await codec.decodeAudioData(bytes);',
-  '  return renderAudioProjectSegment(buffer,{start,end,settings,projectDuration,signal});'
-].join('\n'));
-edit('video-export.js','loadOriginalAudio({start,end,settings:resolvedAudioSettings','loadOriginalAudio({start,end,options,selectedId,settings:resolvedAudioSettings');
-
+edit('video-export.js','fetch(AUDIO_URL,','fetch(originalTrack(),');
 files['studio-features.js']=files['studio-features.js'].replaceAll('原版 audio.wav','原片音轨');
 async function build(){
   const options={

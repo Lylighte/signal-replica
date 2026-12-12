@@ -39,10 +39,12 @@ function restoreLocalProject(){
 }
 function migrateClock(project){
   const t=project.timeline;
-  if(Math.abs(t.duration-17.507845804988662)<1e-7 && Math.abs(t.stages.intro-2.93)<1e-7 &&
-    Math.abs(t.stages.select-(138/30-2.93))<1e-7 && !t.keyframes.length && !project.layers.length &&
-    t.playhead<=17.4 && (project.audio.timelineEnd??0)<=17.4){
-    project.timeline=createDefaultProject().timeline;
+  // Only migrate the previous unedited short clock. Keep custom timing.
+  const old={intro:.5,select:59/30,roll:188/30,stable:96/30,glitch:59/30,exit:3.5};
+  if(Math.abs(t.duration-17.4)<1e-7 && Object.entries(old).every(([k,v])=>Math.abs(t.stages[k]-v)<1e-7)
+    && !t.keyframes.length && !project.layers.length && project.audio.source==='original'){
+    const timeline=createDefaultProject().timeline;
+    return {...project,timeline:{...t,duration:timeline.duration,stages:timeline.stages}};
   }
   return project;
 }

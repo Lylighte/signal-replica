@@ -7,3 +7,9 @@
   .editor .option-row{grid-template-columns:16px minmax(0,1fr) minmax(94px,42%)}
   .editor .column-labels{grid-template-columns:minmax(0,1fr) minmax(94px,45%)}
 }
+.transport-bottom{flex-wrap:wrap;gap:8px}
+.frame-controls,.frame-controls label{display:flex;align-items:center;gap:5px}
+.frame-controls{gap:12px;font:12px ui-monospace,monospace;color:var(--accent)}
+.frame-controls input{border:1px solid #42464a;border-radius:5px;background:#1c1e20;color:#eee;font:inherit;text-align:center;padding:4px;width:7ch;height:29px}
+#preview-fps{width:9ch}
+@media(max-width:860px){.transport-bottom .keyboard-hint{display:none}}

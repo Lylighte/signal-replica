@@ -27,10 +27,9 @@
       labelLeft:(d.labelLeft-60)*4/3,labelRight:(d.labelRight-660)*4/3,
       labelGlow:d.labelGlowStrength/2,labelRadius:d.labelGlowRadius/2+(fonts.textShadow||0),
       exitLeft:d.labelExitLeft/320,exitRight:d.labelExitRight/260,exitDuration:Math.max(.01,d.labelExitDuration/6.64),
-      introSize:100*d.introSize/1.7,introGap:100*d.optionGap/105,
+      introSize:100,introGap:100*d.optionGap/105,
       gatherTime:clamp(Math.round(43*d.selectDuration/.85),1,60),
       expandTime:clamp(Math.round(15*d.expandDuration/.75),1,50),
-      pressDepth:clamp(100*(1-d.pressOpacity)/.9,0,100),
       brightness:clamp(d.numberBrightness*.5*d.centerBrightness,0,300),
       vignette:clamp((d.centerBrightness-d.edgeBrightness)*250,0,300),
       scan:clamp(d.scanLineStrength*25/.09,0,150),
@@ -46,7 +45,7 @@
       textColor:theme.numberColor==='#ffffff'?n.textColor:theme.numberColor||n.textColor,
       fonts,theme,studio:d};
   }
-  function panel(owner,ctx,option,options,time){
+  function panel(owner,ctx,option,options,time,entrance){
     let p=owner.referencePanel;
     if(!p){
       const canvas=document.createElement('canvas');
@@ -56,11 +55,12 @@
       renderer.paint=(context,value,fallback,bounds)=>owner.paint(context,value,fallback,bounds);
       p=owner.referencePanel={canvas,context,renderer};
     }
-    const c=settings(owner,option), frame=Math.floor(time*30+1e-6);
+    const c=settings(owner,option), frame=Math.round(time*30*1e6)/1e6;
     if(frame<74){
       p.context.fillStyle=owner.paint(p.context,c.bgColor,'#010101',{x:0,y:0,width:960,height:720});
       p.context.fillRect(0,0,960,720);
-      window.SignalSelection.selection(p.context,frame/30,options,option.id,c,false);
+      c.entrance=entrance;
+      window.SignalSelection.selection(p.context,Math.max(0,frame)/30,options,option.id,c,false);
     }else{
       p.renderer.render(frame,c);
       if(frame<455)window.ReferenceEffects.apply(p.context,frame/30,c,p.renderer);
@@ -71,7 +71,7 @@
   function interference(owner,output,time,effect){
     const d=owner.design;
     if(d.noiseDensity!==120 || d.noiseBlockSize!==30 || d.noiseBandStrength!==.4){
-      owner.drawPreRollNoise(output,time+64/30);
+      owner.drawPreRollNoise(output,time);
       owner.pixelContext(output);
     }
     if(effect.glitch){
