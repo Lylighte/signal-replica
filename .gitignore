@@ -1,0 +1,16 @@
+/signal-replica/
+/previews/
+node_modules/
+__pycache__/
+.env
+.env.*
+*.log
+/analysis/*
+!/analysis/studio-build/
+!/analysis/motion-study/
+!/analysis/exported.json
+!/analysis/check-settings.cjs
+!/analysis/check.cjs
+!/analysis/render-offline.cjs
+!/analysis/preview.cjs
+!/analysis/verify-previews.py

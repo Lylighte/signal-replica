@@ -1,0 +1,92 @@
+// Check geometry, exposure and compatibility without drawing any images.
+const assert = require('node:assert/strict');
+global.window = {};
+require('../../signal-settings.js');
+require('../../motion-data.js');
+require('../../reel-symbols.js');
+require('../../signal-renderer.js');
+const {SignalRenderer, displayText} = window.SignalCore;
+const {defaults,decode} = window.SignalSettings;
+const widths=[280,157,251,249,294,254,279,252,290,279];
+const renderer=Object.create(SignalRenderer.prototype);
+const noop=()=>{};
+const strokes=[], stops=[];
+const ctx={save:noop,restore:noop,clearRect:noop,fillRect:noop,
+  createRadialGradient:()=>({addColorStop(r,color){stops.push([r,parseFloat(color.split(',')[3])]);}}),
+  drawImage(sprite,x,y,w,h) {
+    if(sprite?.text===undefined)return;
+    const sx=w/sprite.width,sy=h/sprite.height;
+    strokes.push({text:sprite.text,x:x+w/2,y:y+h/2,sx,sy,ink:sprite.inkW*sx,height:sprite.inkH*sy});
+  }};
+Object.assign(renderer,{ctx,work:ctx,frame:{},setDesign:noop,
+  glyph(text){
+    const inkW=widths[+text]??300,inkH=299;
+    return {inkW,inkH,canvas:{text,inkW,inkH,width:inkW+116,height:inkH+116}};
+  }});
+function trace(mainText,frame=120,patch={}) {
+  strokes.length=0; stops.length=0;
+  renderer.render(frame,{...defaults('AT'),leftText:'',rightText:'',mainText,...patch});
+  return strokes.filter(s=>Math.abs(s.y-360)<120).sort((a,b)=>a.x-b.x);
+}
+for(const input of ['125469','67890','17','71','47','8888','1047','7777','1111','0123','0']){
+  const c=decode({version:2,keys:['AT'],presets:{AT:{mainText:input}}});
+  assert.equal(c.presets.AT.mainText,input);
+  for(const frame of [110,119,120,132,157,161]) {
+    const digits=trace(input,frame);
+    assert.equal(digits.map(d=>d.text).join(''),input.slice(0,4));
+    for(const d of digits){
+      assert.ok(Math.abs(d.y-360)<1e-6);
+      assert.ok(Math.abs(d.height-digits[0].height)<1e-6);
+      assert.ok(Math.abs(d.sx-digits[0].sx)<1e-6);
+    }
+    if(digits.length>=3){
+      assert.ok(digits[0].x-digits[0].ink/2>141);
+      assert.ok(digits.at(-1).x+digits.at(-1).ink/2<819);
+      for(let i=1;i<digits.length;i++){
+        const a=digits[i-1],b=digits[i];
+        assert.ok(b.x-b.ink/2>a.x+a.ink/2);
+      }
+    }
+  }
+}
+assert.equal(displayText('你好2026'),'2026');
+assert.equal(displayText('中文𠮷78'),'78');
+// Inspect all draw calls, including the rows outside the title whose
+// halos previously leaked across the top and bottom of a grid cell.
+for(const text of ['HD17','7878','A1b']){
+  for(const frame of [97,99,110,120,145,161,164,167]){
+    for(const rowPitch of [400,520,660]){
+      trace(text,frame,{rowPitch,trail:0});
+      assert.equal(strokes.length,text.length,text+' leaked another row at F'+frame);
+    }
+  }
+  trace(text,80,{trail:0});
+  assert.ok(strokes.length>text.length,'entering rows should be visible');
+  trace(text,210,{trail:0});
+  assert.ok(strokes.length>text.length,'moving rows should be visible');
+}
+const ones=['1','123','1234'].map(t=>trace(t)[0].ink);
+assert.ok(ones[0]>ones[1] && ones[1]>ones[2]);
+assert.ok(trace('1234',120,{numberGap:140})[0].ink<ones[2]);
+assert.ok(stops[10][1]>.94,'resting digits should remain bright at 250px radius');
+assert.ok(stops.at(-1)[1]<.05,'corners still vignetted');
+assert.deepEqual(trace('7777',102).map(d=>d.y),trace('4444',102).map(d=>d.y));
+// Disable shutter sub-sampling to count reel centres rather than blur taps.
+assert.equal(new Set(trace('1234',90,{trail:0}).map(d=>d.y)).size,4);
+for(const frame of [185,230,310,395]){
+  const columns=window.SignalMotion.titleColumns(4,frame);
+  assert.equal(new Set(columns.map(c=>c.y.toFixed(5))).size,4);
+}
+const {symbolAt,alphabet}=window.SignalSymbols;
+for(const [first,last,all] of [['A','Z','ABCDEFGHIJKLMNOPQRSTUVWXYZ'],['a','z','abcdefghijklmnopqrstuvwxyz'],['0','9','0123456789']]){
+  assert.equal(symbolAt(first,-1),last);
+  assert.equal(symbolAt(last,1),first);
+  assert.equal(alphabet(first),all);
+  assert.equal(Array.from(all,(_,i)=>symbolAt(first,i)).join(''),all);
+}
+const wide=trace('7878');
+const span=wide[3].x+wide[3].ink/2-wide[0].x+wide[0].ink/2;
+assert.ok(span>635&&span<665,'four digits should use about two thirds of the panel');
+assert.equal(trace('A1b2',120,{rollText:'中文,1234'}).map(d=>d.text).join(''),'A1b2');
+console.log('PASS: 4-character titles, retained legacy data, common Y, proportional 1, 7, clearance and exposure.');
+

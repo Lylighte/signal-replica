@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111214">
+  <title>SIGNAL</title>
+  <meta name="description" content="自定义选项与数字，预览发光、滚动与故障动画。">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111214'/%3E%3Cpath d='M8 7h16v5H13v3h11v10H8v-5h11v-2H8z' fill='%23d9e1a1'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="layout.css">
+  <script src="selection.js" defer></script>
+  <script src="motion-data.js" defer></script>
+  <script src="reel-symbols.js" defer></script>
+  <script src="signal-renderer.js" defer></script>
+  <script src="reference-effects.js" defer></script>
+  <script src="gif-codec.js" defer></script>
+  <script src="signal-settings.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="identity"><span class="wordmark">SIGNAL<span class="wordmark-dot">.</span></span></div>
+    <div class="header-actions"><button id="template-open" type="button" class="template-open" aria-haspopup="dialog" aria-controls="template-dialog" data-template-i18n="openLibrary">模板</button><a class="github-link" href="https://github.com/Lylighte/signal-replica" target="_blank" rel="noopener noreferrer">GitHub</a></div>
+  </header>
+  <main class="workspace">
+    <section class="preview" aria-label="动画预览">
+      <div class="preview-toolbar">
+        <div class="view-switch" role="group" aria-label="画面布局">
+          <button id="view-grid" aria-pressed="false">同屏</button><button id="view-single" aria-pressed="true">单画面</button>
+        </div>
+        <div class="preview-actions"><label class="sr-only" for="aspect-select">预览比例</label><select id="aspect-select" class="aspect-select"><option value="16:9">16:9</option><option value="4:3">4:3</option><option value="1:1">1:1</option><option value="9:16">9:16</option></select><span id="resolution" class="resolution">1920 × 1080</span><button id="fullscreen" class="quiet-button">全屏</button></div>
+      </div>
+      <div class="preview-surface">
+      <div class="stage" id="stage">
+        <div class="scene-window"><canvas id="scene" width="1920" height="1080" role="img" aria-label="SIGNAL 动画"></canvas><video id="reference" playsinline preload="metadata" hidden aria-label="原片对照"></video></div>
+        <div id="loading" class="stage-loading">正在准备字体…</div>
+        <button id="exit-fullscreen" class="exit-fullscreen" hidden>退出全屏</button>
+      </div>
+      </div>
+      <p id="aspect-note" class="preview-note" hidden>4:3 居中裁切 · 1440 × 1080</p>
+      <p id="preview-status" class="design-error" role="status" hidden></p>
+      <div class="transport">
+        <div class="transport-top">
+          <div class="play-actions"><button id="play" class="play-button" disabled><span class="play-icon" aria-hidden="true">▶</span><span id="play-label">播放</span></button><button id="restart" class="quiet-button">重播</button><button id="still" class="quiet-button">参考静帧</button><button id="sourceView" class="quiet-button" aria-pressed="false">原片对照</button></div>
+          <div class="time"><span id="current-time">04.00</span><span class="time-divider">/</span><span id="total-time">17.40 s</span></div>
+        </div>
+        <label class="sr-only" for="timeline">动画时间，秒</label><input id="timeline" class="timeline" type="range" min="0" max="17.4" step="any" value="4">
+        <div class="transport-bottom"><span class="keyboard-hint"><kbd>Space</kbd> 播放 / 暂停 <span id="stageState"></span></span><div class="preview-export-actions"><button id="sound" class="quiet-button" aria-pressed="true">声音开启</button><button id="export-frames" class="play-button">导出…</button></div></div>
+      </div>
+    </section>
+    <aside class="editor" aria-label="内容编辑">
+      <section id="content-panel">
+        <div class="editor-heading"><div><span class="eyebrow">CONTENT</span><h2>编辑内容</h2></div><div class="editor-heading-actions"><span id="option-count" class="count-badge">4 项</span><button id="reset" class="text-button">恢复默认内容</button></div></div>
+        <div id="preset-picker" hidden><label for="preset-select">选项预设</label><select id="preset-select"></select></div>
+        <div class="column-labels" aria-hidden="true"><span>选项</span><span>字母数字 ≤4</span></div><div id="option-list" class="option-list"></div><button id="add-option" class="add-button">＋ 添加选项</button>
+        <div class="settings-actions"><button id="import-settings" class="quiet-button">导入配置</button><button id="export-settings" class="quiet-button">导出配置</button><a class="quiet-button template-contribute" href="https://github.com/Lylighte/signal-replica/blob/main/templates/README.md" target="_blank" rel="noopener noreferrer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6M21 3 11 13M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>贡献模板</a></div>
+        <input id="settings-file" type="file" accept=".json,application/json" hidden>
+        <div class="single-select" id="single-select-wrap"><label for="selected-option">显示选项</label><select id="selected-option"></select></div>
+      </section>
+      <p id="form-status" class="form-status" aria-live="polite"></p>
+      <section class="design-editor" aria-label="画面参数"><div class="design-heading"><h3>画面参数</h3><button id="reset-design" class="text-button">恢复默认参数</button></div><p class="design-intro">即时更新，参数保存在本机。</p><div id="design-groups"></div>
+        <details class="design-group"><summary>选项文字</summary>
+          <div class="control-grid"><label>左侧标签<input id="leftText" type="text" maxlength="20" value="&lt;EZ"></label><label>右侧标签<input id="rightText" type="text" maxlength="20" value="&gt;"></label></div>
+        </details>
+        <details class="design-group"><summary>字形与颜色</summary>
+          <label class="full-control">字形<select id="fontStyle"><option value="heavy">Saira ExtraBold / 原片字体</option><option value="condensed">窄体 / IMPACT</option><option value="mono">等宽 / TERMINAL</option></select></label>
+          <div class="control-grid"><label>文字颜色<input type="color" id="textColor"></label><label>背景颜色<input type="color" id="bgColor"></label></div>
+        </details>
+        <div id="effects"></div>
+        <details class="design-group"><summary>播放与声音</summary>
+          <label class="full-control">原片模板<select id="sourcePreset"><option value="EZ">EZ · 原片 / 音效</option><option value="HD">HD · 原片 / 音效</option><option value="IN">IN · 原片 / 音效</option><option value="AT">AT · 原片 / 音效</option></select></label>
+          <label class="full-control">播放结束后<select id="ending"><option value="black">按原片切黑</option><option value="hold">停留在主文字</option><option value="loop">循环播放</option></select></label>
+          <div id="playback-fields"></div>
+          <label class="full-control">音轨来源<select id="audioMode"><option value="original">保留原片音效</option><option value="custom">使用自定义音频</option><option value="silent">无声</option></select></label>
+          <label class="full-control">导入音乐<input id="audioFile" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg"></label>
+          <p id="uploadHint" class="design-intro"></p>
+        </details>
+        </section>
+      <div class="editor-footer">
+        <p class="font-note project-note">本项目尝试复刻了 <a href="https://space.bilibili.com/414149787" target="_blank" rel="noopener noreferrer">Phigros</a> 主线第九章曲目 <a href="https://www.bilibili.com/video/BV18LHj6XEDR" target="_blank" rel="noopener noreferrer">Desultory Signals</a> 的<a href="https://www.bilibili.com/video/BV1ucaS6BEPr" target="_blank" rel="noopener noreferrer">开场动画</a>的“难度提升”部分，支持内容与画面自定义，以及GIF 与 PNG 导出。</p>
+        <p class="font-note project-note">原项目作者为<a href="https://space.bilibili.com/349533390" target="_blank" rel="noopener noreferrer">Lylighte</a>。感谢 <a href="https://space.bilibili.com/3546628797500221" target="_blank" rel="noopener noreferrer">chujiamo</a> 贡献浏览器端 MP4 导出等扩展功能。</p>
+        <div class="editor-footer-controls"><span class="font-note">Font: Saira</span><button id="advanced-open" type="button" class="quiet-button advanced-open" aria-haspopup="dialog" aria-controls="advanced-dialog" aria-expanded="false">高级功能</button></div>
+        <p class="font-note project-license">License: <a href="https://github.com/Lylighte/signal-replica/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT</a></p>
+      </div>
+    </aside>
+  </main>
+  <dialog id="advanced-dialog" class="advanced-dialog" aria-labelledby="advanced-title">
+    <div class="advanced-shell">
+      <header class="advanced-header"><div><span class="eyebrow">SIGNAL STUDIO</span><h2 id="advanced-title">高级功能</h2></div><button id="advanced-close" type="button" class="quiet-button" aria-label="关闭高级功能">×</button></header>
+      <nav id="studio-tabs" class="studio-tabs advanced-nav" aria-label="高级功能类别">
+        <button data-panel="frames" aria-pressed="true">逐帧对照</button>
+        <button data-panel="options" aria-pressed="false">选项</button>
+        <button data-panel="sound-panel" aria-pressed="false">音频</button>
+        <button data-panel="project" aria-pressed="false">项目</button>
+        <button data-panel="help" aria-pressed="false">帮助</button>
+      </nav>
+      <div class="advanced-body">
+        <section id="frames" class="studio-panel">
+          <div class="editor-heading"><div><span class="eyebrow">TIMELINE</span><h2>逐帧对照</h2></div></div>
+          <p class="advanced-note">选择关键帧后返回画面。也可以按左右方向键逐帧移动。</p>
+          <div class="button-row"><button data-frame="74">灰屏</button><button data-frame="75">反色</button><button data-frame="78">撕裂</button><button data-frame="95">减速</button><button data-frame="120">停稳</button><button data-frame="164">RGB 错位</button><button data-frame="240">滚动</button><button data-frame="300">高位</button><button data-frame="399">高速滚动</button><button data-frame="444">尾段</button><button id="prevFrame" title="上一帧">−1 帧</button><button id="nextFrame" title="下一帧">＋1 帧</button></div>
+          <div class="button-row"><button id="returnMenu">回到开场</button><button id="compare">切换原片对照</button></div>
+        </section>
+        <section id="options" class="studio-panel" hidden>
+          <h2>选项</h2><p class="advanced-note">选择一个选项单独播放，开场标签会按列表顺序出现。</p>
+          <div class="button-row" id="quick-select"></div>
+          <div class="button-row"><button id="reset-current">恢复当前选项的默认设置</button></div>
+        </section>
+        <section id="sound-panel" class="studio-panel" hidden>
+          <h2>音频</h2><p class="advanced-note" id="audioName"></p>
+          <div class="button-row"><button id="edit-audio">编辑音轨与音量</button></div>
+        </section>
+        <section id="project" class="studio-panel" hidden>
+          <h2>项目</h2><p class="advanced-note">所有选项的文字、外观和音轨设置保存在本机。导出的配置不含音频文件。</p>
+          <div class="button-row"><button id="load-project">导入配置</button><button id="save-project">导出配置</button></div>
+        </section>
+        <section id="help" class="studio-panel" hidden>
+          <h2>快捷键</h2><p>空格播放或暂停，R 重播，M 静音，F 全屏，Esc 退出全屏。数字键 1–8 切换选项。</p>
+          <p class="advanced-note">动画包含闪屏和故障特效，可在「反色与闪屏」中独立调节反色、灰屏、撕裂和 RGB 错位。原片对照不应用参数修改。</p>
+        </section>
+      </div>
+      <p id="advanced-status" class="form-status advanced-status" aria-live="polite"></p>
+    </div>
+  </dialog>
+  <dialog id="template-dialog" class="frame-export-dialog template-dialog" aria-labelledby="template-title">
+    <div class="template-dialog-shell">
+      <header class="template-dialog-header"><div><h2 id="template-title" data-template-i18n="libraryTitle">模板库</h2><p data-template-i18n="libraryDescription">选择原片模板或保存当前配置到本机。</p></div><button id="template-close" type="button" class="quiet-button" aria-label="关闭模板库" data-template-i18n-aria="closeLibrary">×</button></header>
+      <div class="template-dialog-content">
+        <div id="template-gallery" class="template-gallery" role="list" aria-label="模板列表" data-template-i18n-aria="galleryLabel"></div>
+
+        <div class="button-row"><button id="template-apply">应用</button><button id="template-save">保存当前</button><button id="template-delete">删除</button></div>
+        <p id="template-status" class="inline-status" aria-live="polite"></p>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="frame-export-dialog" class="frame-export-dialog" aria-labelledby="frame-export-title">
+    <form method="dialog" class="frame-export-form">
+      <div class="design-heading"><h2 id="frame-export-title">导出动画</h2><button id="frame-export-close" formnovalidate class="quiet-button" value="close" aria-label="关闭">×</button></div>
+
+      <p class="design-intro">导出实时动画，使用当前画幅和布局。GIF 不含音频。</p>
+      <div class="frame-export-grid">
+        <label class="frame-export-wide">导出格式<select id="export-format"><option value="gif">动画 GIF</option><option value="png">当前帧 PNG</option></select></label>
+        <label>开始时间（秒）<input id="frame-start" type="number" min="0" max="17.4" step="any" value="0"></label>
+        <label>结束时间（秒）<input id="frame-end" type="number" min="0" max="17.4" step="any" value="17.4"></label>
+        <label>最长边<select id="gif-size"><option>480</option><option selected>640</option><option>960</option></select></label>
+        <label>帧率<select id="gif-fps"><option>10</option><option selected>15</option><option>30</option></select></label>
+      </div>
+      <p id="export-status" class="form-status" role="status"></p>
+      <div class="button-row"><button type="button" id="export-start">开始导出</button><button formnovalidate value="close">取消</button></div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

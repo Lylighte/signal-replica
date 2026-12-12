@@ -1,0 +1,46 @@
+// Numeric integration test. Only glyph masks and the shutter accumulator
+// are needed. Do not draw the final frame or write any images.
+const assert=require('node:assert/strict');
+require('../geometry/check-core.cjs');
+const renderer=new window.SignalCore.SignalRenderer(document.createElement('canvas'));
+const config={numberSize:320,numberGap:225,fontStyle:'heavy',glow:60,grain:25,trail:70,
+  sourcePreset:'AT',mainText:'18',rollText:''};
+renderer.setDesign(config);
+renderer.flushShutter=renderer.developShutter;
+const mean=a=>a.reduce((s,x)=>s+x,0)/a.length;
+function measure(f){
+  renderer.density.fill(0);
+  renderer.drawReels(f,config);
+  const values=renderer.density;
+  const sections=[];
+  for(let x=0;x<480;x++){
+    const line=[];
+    for(let y=85;y<275;y+=3)line.push(values[y*480+x]/255);
+    sections.push(mean(line));
+  }
+  const pct=v=>Math.round(100*v);
+  const range=(l,r)=>sections.slice(l/2,r/2);
+
+  const profile=[[130,240],[244,356],[358,472],[474,586],[588,700],[702,814],[816,930]].map(([l,r])=>pct(mean(range(l,r))));
+  const gaps=[128,356,586,814].map(x=>pct(Math.min(...range(x-15,x+16))));
+  const core=[];
+  for(let y=5;y<355;y+=5) for(let x=200;x<276;x+=4)core.push(Math.min(1,values[y*480+x]/255));
+  const flatness=pct(mean(core));
+  return {flatness,gaps,profile,centerMin:pct(Math.min(...core))};
+}
+// The supplied AT frame has a nearly continuous bright centre with
+// darker boundaries, not empty bands between individually readable rows.
+const sample=measure(399);
+assert.ok(sample.flatness>=96 && sample.centerMin>=80);
+assert.ok(sample.gaps.every(v=>v>38 && v<89));
+assert.ok(sample.profile.every(v=>v>85));
+assert.notDeepEqual(sample,measure(400));
+for (const [sourcePreset,mainText] of Object.entries({EZ:'10',HD:'14',IN:'17',AT:'18'})) {
+  Object.assign(config,{sourcePreset,mainText});
+  for(const frame of [380,390,398,399,400,410,416]){
+    const {flatness,gaps}=measure(frame);
+    assert.ok(flatness>85,sourcePreset+' lost exposure at '+frame);
+    assert.ok(gaps.every(Number.isFinite));
+  }
+}
+console.log('Shutter integration checks passed. AT F399',sample);
