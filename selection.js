@@ -176,6 +176,9 @@
   };
   // Diffuse illumination across the glass remains after the letters separate.
   const field = make(960, 720);
+  // Keep the stroke and its bloom together while the opening comes into focus.
+  // This buffer is reused across panels. The scanlines stay in screen space.
+  let focusLayer;
   const background = field.getContext('2d');
   const falloff = background.createRadialGradient(480, 360, 0, 480, 360, 495);
   falloff.addColorStop(0, '#050505');
@@ -198,7 +201,7 @@
     const scale = Math.min(1, Math.min(122, 720 / Math.max(1, count - 1) - 8) / cursor);
     return {letters, offsets: centers.map(x => (x - cursor / 2) * scale), scale};
   }
-  function selection(ctx, time, options, selected, c, idle) {
+  function selection(output, time, options, selected, c, idle) {
     const sourceFrame = idle ? 0 : Math.max(0, Math.floor(time * 30 + 1e-6));
     // The recorded motion has two phases. Fit both before the first
     // flash, leaving the press and the F074 transition on their cues.
@@ -231,6 +234,11 @@
     const zoom=(c.introSize??100)/100*(entrance?.scale??1);
     const haloY = zoom * (c.haloHeight ?? 100) / 100 * (d ? Math.max(.2,d.labelGlowRadius/28) : 1);
     const glow=d ? c.labelGlow : c.glow/60;
+    const blur=(entrance?.blur ?? 0)*4/3;
+    const defocus=blur>0 && 'filter' in output;
+    if(defocus)focusLayer??=make(960,720);
+    const ctx=defocus ? focusLayer.getContext('2d') : output;
+    if(defocus)ctx.clearRect(0,0,960,720);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = clamp(mix(.29, active <= 1 ? 1 : .69, clamp((frame - 27) / 9)) * glow);
@@ -266,10 +274,7 @@
         if (x < -half || x > 960 + half) return;
         const light = clamp((1 - .97 * ((x - 480) / 480) ** 2)*(d?d.labelBrightness/224:1));
         ctx.globalAlpha = light * (.34 + .42 * Math.max(0, 1 - glow) + isolation * .16) * (entrance ? opacity : 1 - dim * .57);
-        // Defocus only the stroke. The wide, flat bloom stays on its own layer.
-        if(entrance?.blur>.05)ctx.filter='blur('+(entrance.blur*4/3)+'px)';
         ctx.drawImage(core, x - 24 * scale, 364 - 24 * zoom, 48 * scale, 48 * zoom);
-        if(entrance?.blur>.05)ctx.filter='none';
         if (glow > 0) {
           const alpha = light * (entrance ? opacity : 1 - dim * .96) * glow * (.96 + isolation * .19);
           ctx.globalAlpha = clamp(alpha);
@@ -281,11 +286,20 @@
         }
       });
     });
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#000';
-    ctx.globalAlpha = clamp((c.scan ?? c.grain ?? 25) / 25 * .05);
-    for (let y = 323; y < 405; y += c.scanSpacing ?? 2) ctx.fillRect(0, y, 960, 1);
     ctx.restore();
+    if(defocus){
+      output.save();
+      output.globalCompositeOperation='lighter';
+      output.filter='blur('+blur+'px)';
+      output.drawImage(focusLayer,0,0);
+      output.restore();
+    }
+    output.save();
+    output.globalCompositeOperation = 'source-over';
+    output.fillStyle = '#000';
+    output.globalAlpha = clamp((c.scan ?? c.grain ?? 25) / 25 * .05);
+    for (let y = 323; y < 405; y += c.scanSpacing ?? 2) output.fillRect(0, y, 960, 1);
+    output.restore();
   }
   window.SignalSelection = {selection, positions};
 })();
