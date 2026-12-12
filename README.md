@@ -1,11 +1,29 @@
-# SIGNAL / 信号动画工作台
+# SIGNAL Replica
 
-双击 `index.html`，用 Edge、Chrome 或 Firefox 打开。无需安装依赖，无需联网。
-请将根目录中的 HTML、JS、CSS 文件和 assets 文件夹放在一起。
+基于 HTML、CSS、JavaScript 和 Canvas 实现的交互式数字演出网页，尝试复刻《Phigros》主线第九章曲目 **Desultory Signals** 开场动画中的“难度提升”部分。
 
-## 使用
+项目由 [Lylighte](https://github.com/Lylighte) 创建，支持自定义内容、数字滚轮动画、视觉效果调整、关键帧编辑、音频同步，以及 MP4、PNG 帧序列和 GIF 导出。
 
-主页面直接使用本项目的 30 fps 复刻动画，保留 [Lylighte/signal-replica](https://github.com/Lylighte/signal-replica/) 的完整工作室和高级工具。画面中的开场标签自动收拢，不接收点击。
+所有动画渲染与媒体编码均在浏览器本地完成，无需视频处理后端或本地 FFmpeg。
+
+**[上游在线体验](https://lylighte.github.io/signal-replica/)** · **[上游项目仓库](https://github.com/Lylighte/signal-replica)** · **[问题反馈](https://github.com/Lylighte/signal-replica/issues)** · **[开源许可证](LICENSE)**
+
+---
+
+## 快速开始
+
+**使用离线工作室**　下载仓库并解压，直接用浏览器打开根目录的 [`index.html`](index.html)。保留同目录的 JS、CSS 文件和 `assets/` 文件夹。已有的离线包无需安装 Node.js、运行 `npm start` 或连接网络。
+
+| 入口 | 使用方式 | 内容 |
+| --- | --- | --- |
+| 根目录 [`index.html`](index.html) | 双击打开 | 本分支的离线工作室，支持字母滚轮、独立左右标签、帧号跳转和可调预览帧率 |
+| [`dist/`](dist/) | 运行 `npm start` 或使用上游在线体验 | 上游模块版，现有 GitHub Pages 工作流发布此目录 |
+
+本分支基于 [Lylighte 的 SIGNAL Replica](https://github.com/Lylighte/signal-replica/tree/f0fc7cb93a3b67ffb82ecfe567b4b42581b682a9) 开发。原作者署名、依赖许可和音频使用说明见[开源许可证](#开源许可证)。
+
+> 动画含快速闪屏、反色和故障效果。可在画面参数中降低闪屏强度。
+
+## 离线工作室
 
 - 首次打开显示约 6.13 秒的停稳画面。首次播放从开头开始，按空格播放或暂停。「重播」回到开头，「参考静帧」定位到默认帧率下的 F0184。左右方向键逐帧移动。
 - 在进度条下方输入帧号并按回车跳转。预览帧率可设为 1–165 FPS，默认 30，自动记在本机。调整帧率不改变时长、音频速度或导出设置。实际刷新速度受设备限制。
@@ -16,13 +34,11 @@
 - 「导出…」支持 MP4、PNG 帧序列 ZIP、GIF。编辑器和导出共用同一套复刻动画、图层与时间轴。动画按 960 × 720 的基准尺寸合成后放入目标画幅，视频编码受浏览器的 WebCodecs 支持限制。
 - 编辑时自动保存在浏览器本地。可导入 SIGNAL Studio v1 / v2 和旧工作台 JSON。旧工作台的独立设置仍保存在原有存储项，主工作室从选中项转换全局样式。旧值中的非字母数字会被过滤，完全没有有效字符时主工作室使用 0。旧配置未被覆盖。自定义音频、字体和图片文件需在重新打开后再次选择。
 
-## 复刻范围
+### 动画与帧号
 
-根据四段 960×720、约 17.4 秒的视频关键帧重建：菜单收拢、灰白闪屏、撕裂反色、数字显现、RGB 故障脉冲、不同速度的数字滚轮、高位列渐入右推、纵向拖影和黑场结束。采用浏览器 Canvas 实时绘制，不是将视频作为可编辑动画播放。标签使用用户提供的 Saira Light（300），数字以 Saira ExtraBold（800）为基础，0、1、4、7、8 另用 Canvas 路径校正大字号轮廓，本地内置；中文使用系统中文字体回退。视觉仍为近似重建；主工作室使用上游完整的 audio.wav，支持自定义音轨。
+画面由 Canvas 实时绘制。开头沿用原版的二次缓出曲线，缩放、间距和模糊在默认 0.9 秒内同步收敛。标签与光晕一起对焦。滚轮使用逐列运动曲线和快门采样模拟高速拖影。字形、辉光和噪点为近似重建。
 
-默认时间轴约 17.508 秒。下表按 30 FPS 从第 0 帧计数。开头保留原仓库的标签入场和按下动作。后续动画按原仓库的 64 帧偏移与音频对齐。
-
-### 时间轴
+默认时间轴约 17.508 秒，对应上游完整音轨。下表按 30 FPS 从第 0 帧计数，包含开头的 64 帧偏移。切换到 60 FPS 后，同一时间点的帧号加倍，例如 F0138 对应 F0276。
 
 | 帧号 | 动作 |
 | --- | --- |
@@ -36,46 +52,457 @@
 | 481–520 | 滚轮持续运转，叠加反色、撕裂，第 519 帧切黑，四角余光消退。 |
 | 521–525 | 黑场，保留音轨尾声。 |
 
-### 成片
+## 功能特性
 
-用于开发的旧版短时间轴与主工作室分开。本地生成的 `previews/` 目录未纳入 Git，可通过下方脚本生成四个默认预设的离线渲染 MP4（960×720，30 fps，522 帧，17.4 秒）。页面不读取这些文件。动画包含快速闪屏，若需减少闪烁，可在画面参数中降低闪屏强度。
+以下介绍上游工作室的通用功能。根目录离线版的输入规则、帧号和布局扩展见[离线工作室](#离线工作室)。
 
-## 开源来源
+### 内容与布局
 
-动画引擎改编自 [Lylighte/signal-replica](https://github.com/Lylighte/signal-replica)，MIT License，Copyright (c) 2026 Lylighte。构建使用仓库内的上游源码 `dist/`（提交 `f0fc7cb`），网页不依赖该目录。参考其 `dist/engine.js` 和 `dist/signal-distortion.js` 的逐位加速、高位推进、字形缓存和通道分离逻辑。针对本地短片重新测量时间轴，用分段三次插值计算位移，用逐列像素积分模拟快门内的拖影。第 444 帧后按各列末端速度延续滚动，使用独立的加速曲线。可输入 F0463 对应的帧号 463 定位高速滚动。高速阶段的字序、辉光和噪点仍是近似。许可见 `assets/signal-replica-LICENSE.txt`。
+- 支持 1–16 个自定义选项，数字支持 1–4 位并保留前导零。
+- 支持新增、删除、排序选项及导入旧版配置。
+- 支持单项聚焦、轮播、分页和多选项同屏显示。
+- 提供自动、2×2、3×3、4×4 网格布局。
+- 支持自定义布局间距、页码、选项顺序及画面适配方式。
+- 支持 16:9、4:3、1:1、9:16 四种画幅。
+- 提供居中裁剪、自适应缩放和智能重排模式。
+- 针对桌面端、移动端及有限高度视口进行布局适配。
 
-开场沿用上游的入场缓动和按下节奏，由 `selection.js` 统一绘制标签入场、收拢和分离，双段闪屏、冻结条带、反色撕裂和通道错位由 `reference-effects.js` 依据本地视频的关键帧合成。这些画面同样作用于实时文字，修改文字后不会混入原片数字。
+### 动画与时间轴
 
-Saira 字体采用 SIL Open Font License，见 `assets/Saira-OFL.txt`。
+- 数字滚轮、文字选择、光晕、扫描线、曲面与故障动画。
+- 可分别调整入场、选择、滚动、稳定、故障和退场阶段时长。
+- 可视化关键帧轨道，支持新增、选择、复制、删除及拖动。
+- 支持为数字、标签、选项和图层属性设置关键帧。
+- 支持 Linear、Ease In、Ease Out、Ease In Out 插值。
+- 可调节图层位置、缩放、旋转、透明度与故障强度。
+- 支持播放头精确定位、时间轴缩放及任意时间点预览。
+- 预览与离线导出采用确定性时间映射，不依赖实时屏幕录制。
 
-## 文件
+### 外观与视觉效果
 
-- `index.html`：主工作室入口
-- studio.bundle.js、studio.css 由工作室源码和本地适配脚本构建
-- studio-motion.js 将时间轴、图层和工作室参数连接到复刻动画
-- reel-symbols.js 管理字母数字输入、大小写和滚轮字符集
-- `studio.css` 和 `layout.css` 提供上游工作台布局和响应式样式
-- `signal-settings.js` 管理参数范围、默认值和旧配置转换
-- `selection.js`：开场逐字运动和辉光
-- `motion-data.js`：各位滚轮相位、列宽和拖影曲线
-- `signal-renderer.js`：本地兼容的改编动画引擎（经典脚本，支持直接打开 HTML）
-- `reference-effects.js`：按原片重新实现的闪屏、撕裂和色散合成器
-- `assets/Saira-*.ttf`：界面可变字体与动画 Light / ExtraBold 字体
-- `assets/*.m4a`：保留的四段 M4A，可作为自定义音轨导入
-- `analysis/`：构建脚本与自动化测试；运行页面不需要此目录
+- 自定义数字、文字、背景、光晕、扫描线和故障颜色。
+- 支持 HEX、RGB、RGBA 与 `linear-gradient(...)`。
+- 支持 RGB 色差、条带偏移、震动和五阶段向上抖动效果。
+- 支持按时间和音乐节拍触发视觉变化。
+- 内置原版、纯白、粉色、紫色、青色、赛博霓虹及 RGB 主题。
+- 支持自定义主题的本地保存、导入、导出和删除。
 
-关闭页面或切换到后台时会停止播放。浏览器限制声音自动播放，因此首次播放由播放按钮或快捷键触发。如果浏览器禁止本地存储，仍可使用 JSON 导出备份。
+### 字体与图层
 
+- 支持 TTF、OTF、WOFF、WOFF2 字体。
+- 可调节字号、字重、字距、描边和阴影。
+- 支持文字、PNG、JPEG、WebP 和 SVG 图片图层。
+- 支持位置、大小、旋转、透明度、层级、混合模式、遮罩及发光。
+- 图层可使用关键帧及入退场动画。
+- 预览和导出使用相同的图层渲染逻辑。
 
-## 开发验证
+### 音频与节拍同步
 
-从项目根目录运行。网页本身无需安装下列工具。修改上游适配层后运行 node analysis/studio-build/build.cjs 重新生成主页面和离线包。构建依赖可用 npm ci --prefix analysis/studio-build 安装。
+- 支持原版音轨、自定义音轨或无音轨。
+- 支持浏览器可解码的 MP3、WAV、FLAC、M4A/AAC、Ogg/Opus 和 WebM 等音频格式。
+- 支持 0–400% 音量调整、静音、裁剪、循环、淡入和淡出。
+- 支持自定义音轨在项目时间轴上的起止位置。
+- 支持手动设置 BPM、节拍偏移、细分和效果强度。
+- 可通过节拍触发闪屏、数字跳动、RGB 分离与震动。
+- 可使用 Web Audio 在本地估算导入音乐的节拍。
+- MP4 导出支持 AAC 音轨，并对编码延迟与时间轴进行处理。
 
-- node analysis/studio-build/check.cjs 使用模拟 DOM 验证源仓库参数和高级面板、左右标签、关键帧和项目读写。
+实际音频格式支持范围取决于浏览器及操作系统。
 
-- `node analysis/check-settings.cjs` 验证旧配置迁移、F075 反色和独立滚轮速度。
-- `node analysis/motion-study/check-digits.cjs` 验证四字限制、数字对齐、缩放比例和停稳时的亮度。
-- `node analysis/motion-study/check-motion.cjs` 验证滚轮运动和几何。
-- `node analysis/render-offline.cjs` 使用 @napi-rs/canvas 检查跳帧、文字、特效与黑场。
-- `node analysis/preview.cjs AT EZ HD IN` 用 Node Canvas 逐帧重绘，调用 Python imageio-ffmpeg 提供的 FFmpeg 编码并封装现有音轨。
-- `python analysis/verify-previews.py` 使用 OpenCV 检查四段导出动画的尺寸、帧率和帧数。
+### 项目、模板与批量处理
+
+- 使用 `signal-studio` v2 JSON 保存项目。
+- 兼容旧版项目文件、设置对象及选项数组。
+- 内置原版 SIGNAL、音游成绩、系统启动、身份认证及数字倒计时模板。
+- 支持本地模板的保存、应用、复制、删除、导入和导出。
+- 可通过 URL Fragment 分享经过清理的项目配置，无需后端服务。
+- 分享配置不会包含音频、字体和图片二进制资源。
+- 支持批量任务队列、文件名模板、ZIP 打包、任务取消及失败重试。
+- 高负载编码任务采用串行执行，避免多个编码器同时占用大量内存。
+
+---
+
+## 视频与动画导出
+
+项目提供三种导出格式：
+
+| 格式 | 说明 |
+| --- | --- |
+| MP4 | H.264 视频，可选 AAC 音频 |
+| PNG ZIP | PNG 帧序列及配置清单 |
+| GIF | 彩色动画，支持多档压缩 |
+
+三种格式均采用项目渲染逻辑，支持进度反馈、取消操作、错误处理与资源清理。
+
+### MP4 导出
+
+**支持的分辨率：**
+
+| 档位 | 16:9 | 4:3 | 1:1 | 9:16 |
+| --- | --- | --- | --- | --- |
+| 1080p | 1920×1080 | 1440×1080 | 1080×1080 | 1080×1920 |
+| 2K / QHD | 2560×1440 | 1920×1440 | 1440×1440 | 1440×2560 |
+| 4K UHD | 3840×2160 | 2880×2160 | 2160×2160 | 2160×3840 |
+
+**编码参数：**
+
+- 帧率：30、60、90、120、144、165 FPS。
+- 视频编码：H.264。
+- 音频编码：AAC（可选）。
+- 视频码率：画质预设或自定义 1–1000 Mbps。
+- 支持自定义导出起止时间。
+- 支持编码能力检测及 H.264 Level 检查。
+- 支持输出容器有效性检查。
+
+工作室按目标分辨率创建输出 Canvas。根目录离线版的动画面板先在 960 × 720 的画布上合成，再按所选布局和画幅绘制到输出画布。
+
+应用会在导出前检查浏览器编码能力。实际可用分辨率、帧率和码率组合以当前设备的检测结果为准。
+
+### PNG 帧序列导出
+
+- 支持四种画幅及相同的分辨率档位。
+- 支持 1–165 FPS。
+- 单次最多导出 5000 帧。
+- 支持自定义时间范围。
+- 输出 ZIP 文件，包含 PNG 图片及 `manifest.json`。
+- 包含所选时间范围结束时刻的画面。
+
+### GIF 导出
+
+- 最高支持 720p。
+- 支持四种画幅。
+- 提供标准、压缩、高压缩和极限四档。
+- 默认配置为 240p / 6 FPS / 32 色。
+- 极限档默认配置为 90p / 4 FPS / 16 色。
+- 支持跨帧自适应调色板、重复帧合并和变化区域裁切。
+
+GIF 不包含音轨。
+
+---
+
+## 使用方式
+
+1. 打开根目录的 `index.html` 或上游在线页面，在编辑区域设置选项、滚轮内容及画面参数。
+2. 使用播放、暂停或时间轴定位功能预览动画。
+3. 如需更多编辑功能，可点击「高级功能」，调整布局、关键帧、音频、图层、字体和主题。
+4. 点击「导出…」，选择 MP4、PNG ZIP 或 GIF。
+5. 设置画幅、分辨率、帧率、时间范围及相应参数。
+6. 通过兼容性检查后开始生成，完成后由浏览器下载文件。
+
+导出过程在本地浏览器执行，性能及资源占用取决于设备配置。
+
+---
+
+## 本地运行
+
+### 离线版的构建与验证
+
+日常使用可直接打开根目录的 `index.html`。修改 `dist/` 源码或 [构建适配脚本](analysis/studio-build/) 后，在仓库根目录执行以下命令。
+
+```bash
+npm ci --prefix analysis/studio-build
+node analysis/studio-build/build.cjs
+node analysis/studio-build/check.cjs
+```
+
+构建脚本从 `dist/` 读取上游源码、模板和完整 WAV 音轨，生成根目录的 `index.html`、`studio.bundle.js` 和 `studio.css`。重新构建会覆盖这些文件。外部动画脚本及字体仍需随页面保留。
+
+### 环境要求
+
+以下命令用于开发、测试和运行 `dist/` 下的上游模块版。
+
+- Node.js 20 或更新版本。
+- 支持现代 JavaScript 的浏览器。
+- MP4 导出需要浏览器具备相应 WebCodecs 编码能力。
+
+### 安装与启动
+
+如需单独获取上游模块版，可克隆原仓库。已有本分支工作目录时直接在该目录安装依赖。
+
+```bash
+git clone https://github.com/Lylighte/signal-replica.git
+cd signal-replica
+```
+
+安装依赖：
+
+```bash
+npm install
+```
+
+运行测试：
+
+```bash
+npm test
+```
+
+启动本地服务：
+
+```bash
+npm start
+```
+
+访问：
+
+http://127.0.0.1:4173/
+
+`localhost` 和本地回环地址通常属于浏览器认可的可信环境，可以使用 WebCodecs 等相关 API。
+
+### 更新浏览器依赖
+
+项目已包含发布使用的 `dist/vendor/` 文件，日常启动与部署无需重新构建。
+
+更新 Mediabunny 等依赖后，执行：
+
+```bash
+npm run build:vendor
+```
+
+---
+
+## 静态部署
+
+以下示例发布上游模块版。要发布离线版，可新建静态目录，复制根目录的 `index.html`、`studio.css`、`layout.css`、下表中的脚本及 `assets/`，保留相对路径。分发前请核实所含媒体的授权，并随附适用的许可证和署名。
+
+| 文件 | 用途 |
+| --- | --- |
+| `studio.bundle.js` | 工作室、模板、媒体编码和内嵌音轨 |
+| `studio-motion.js`、`signal-settings.js` | 时间轴与渲染参数衔接、旧配置转换 |
+| `reel-symbols.js`、`motion-data.js` | 字符集、滚轮相位、列宽及拖影曲线 |
+| `selection.js`、`signal-renderer.js`、`reference-effects.js` | 标签、字形、滚动、反色和故障效果 |
+
+项目不依赖专用后端、数据库或付费视频编码 API，可部署到常见静态托管平台。
+
+### GitHub Pages
+
+仓库已包含 GitHub Actions 部署工作流。
+
+在 **Settings → Pages → Build and deployment** 中，将部署来源设置为 **GitHub Actions**。
+
+工作流会直接发布 `dist/` 目录。
+
+默认项目地址：
+
+https://lylighte.github.io/signal-replica/
+
+### Cloudflare Pages
+
+使用以下配置：
+
+| 选项 | 配置 |
+| --- | --- |
+| 构建命令 | 留空 |
+| 输出目录 | `dist` |
+| 后端服务 | 不需要 |
+
+### Astro
+
+如需嵌入 Astro 项目，可将 `dist/` 目录中的全部文件复制到：
+
+```text
+public/signal-replica/
+```
+
+随后通过 `/signal-replica/` 访问。
+
+项目使用相对资源路径，以便在子目录中加载模块、字体、音频和依赖文件。
+
+---
+
+## 技术实现
+
+| 功能 | 技术 |
+| --- | --- |
+| 页面与交互 | HTML、CSS、JavaScript |
+| 画面渲染 | Canvas |
+| 动画时间轴 | 确定性时间映射与关键帧 |
+| 视频编码 | WebCodecs / H.264 |
+| MP4 封装 | Mediabunny 1.62.0 |
+| AAC 编码 | @mediabunny/aac-encoder 1.62.0 |
+| 音频处理 | Web Audio |
+| GIF 编码 | 调色板、LZW、帧差编码 |
+| 项目保存 | JSON |
+| 静态部署 | GitHub Pages、Cloudflare Pages 等 |
+
+预览、MP4、PNG ZIP 和 GIF 共享核心渲染逻辑，包括布局、时间映射、关键帧、音频节拍效果、图层和视觉故障处理。
+
+导出采用逐帧渲染，不需要对网页进行实时屏幕录制。
+
+---
+
+## 浏览器兼容性与限制
+
+### 浏览器支持
+
+MP4 导出需要：
+
+- HTTPS 或可信本地环境。
+- WebCodecs H.264 编码能力。
+- Web Worker。
+- WebAssembly。
+- Web Audio。
+- Canvas。
+
+建议使用较新版本的 Chrome、Edge 或 Safari。
+
+Firefox、Linux、移动设备及企业管理环境可能存在不同程度的编码支持限制。
+
+PNG ZIP 和 GIF 不依赖 WebCodecs H.264 编码，但仍受到 Canvas、字体及图片解码能力的限制。
+
+### 编码与资源限制
+
+- MP4 / ZIP 单次缓冲预算约为 1 GiB。
+- MP4 单次最多 120000 帧。
+- PNG ZIP 单次最多 5000 帧。
+- PNG 和批量打包所使用的 ZIP32 不支持超过 4 GiB 的 ZIP 文件。
+- 自定义音频文件上限为 128 MiB。
+- 自定义字体文件上限为 64 MiB。
+- 自定义图片文件上限为 64 MiB。
+- 解码后的音频数据上限为 512 MiB。
+- 图片单边尺寸不得超过 16384 像素，总像素不超过约 64 MP。
+
+4K、高帧率、复杂图层、16 项同屏或较长时间的动画可能显著增加内存、显存和编码负载。
+
+应用会进行编码兼容性及资源预算检查，在无法满足要求时提示错误，而不是静默降低所选规格。
+
+### 本地文件与项目配置
+
+- 自定义音乐、字体和图片仅在用户浏览器本地处理，不会上传到项目服务器。
+- 项目 JSON、模板及分享链接不包含这些资源的原始二进制数据。
+- 重新载入项目或跨设备使用时，可能需要重新选择本地资源。
+- 自动节拍检测属于启发式估算，复杂音乐建议手动校准 BPM 和偏移。
+- 取消导出后，浏览器回收已提交的编码任务资源可能仍需要一定时间。
+
+---
+
+## 自动化测试
+
+### 离线版
+
+以下命令检查工作室交互、完整音轨、帧率、左右标签、旧配置、字符排列与滚轮运动。工作室测试使用模拟 DOM 和画布。
+
+```bash
+node analysis/studio-build/check.cjs
+node analysis/check-settings.cjs
+node analysis/motion-study/check-digits.cjs
+node analysis/motion-study/check-motion.cjs
+```
+
+开发用的短时间轴脚本单独输出 960 × 720、30 FPS、522 帧的动画，时长 17.4 秒。它们使用四段 M4A，与主工作室的完整 WAV 时间轴分开。网页运行和浏览器导出均无需这些工具。
+
+- `node analysis/render-offline.cjs` 使用 `@napi-rs/canvas` 检查跳帧、文字、特效与黑场。
+- `node analysis/preview.cjs AT EZ HD IN` 使用 Node Canvas 和 Python 的 `imageio-ffmpeg` 生成本地预览。
+- `python analysis/verify-previews.py` 使用 OpenCV 检查输出尺寸、帧率和帧数。
+
+### 上游模块版
+
+在仓库根目录运行以下命令。
+
+```bash
+npm test
+```
+
+测试内容包括：
+
+- 项目配置迁移与 JSON 安全。
+- 16 项布局及四种画幅。
+- 关键帧与时间轴插值。
+- 字体、主题、图层和模板。
+- Beat Sync 及音频裁剪、循环与淡入淡出。
+- 批量任务、取消及 ZIP 打包。
+- MP4 帧率、分辨率与 H.264 Level。
+- AAC 音轨、MP4 容器时长与资源清理。
+- GIF LZW、调色板、重复帧及变化区域裁切。
+- RGB 色差、抖动包络与部分安全回归场景。
+
+Node.js 测试不能替代真实浏览器的编码器验证。
+
+建议在目标浏览器中检查高分辨率、高帧率、自定义音轨、图层、字体、非零起始时间及中途取消等场景。
+
+---
+
+## 社区与贡献
+
+欢迎通过 Issue、Pull Request 或配置模板参与项目改进。
+
+### 问题反馈与代码贡献
+
+- [提交 Issue](https://github.com/Lylighte/signal-replica/issues)
+- [查看 Pull Requests](https://github.com/Lylighte/signal-replica/pulls)
+- [贡献指南](CONTRIBUTING.md)
+
+代码贡献建议基于最新 `main` 分支，说明修改内容、影响范围和验证方式。
+
+提交前可执行：
+
+```bash
+npm test
+```
+
+### 社区模板
+
+可将页面「导出配置」生成的 JSON 文件提交至社区模板目录。
+
+投稿时请提供模板名称、效果简介、作者署名及相关素材说明。
+
+具体流程参见：
+
+[社区模板与投稿指南](templates/README.md)
+
+配置模板可通过 Issue 或 Pull Request 提交。涉及第三方素材时，请确认其使用和再分发权限。
+
+---
+
+## 开源许可证
+
+项目代码使用 **[MIT License](LICENSE)**。
+
+原始版权声明：
+
+```text
+Copyright (c) 2026 Lylighte
+```
+
+使用、修改或分发代码时，应遵循 MIT License 的条款并保留适用的版权与许可声明。
+
+### 第三方依赖与资源
+
+项目所使用的第三方组件及素材可能适用不同许可证：
+
+| 组件或资源 | 许可证 |
+| --- | --- |
+| SIGNAL Replica 项目代码 | MIT |
+| Saira 字体 | SIL Open Font License 1.1 |
+| Mediabunny 1.62.0 | Mozilla Public License 2.0 |
+| @mediabunny/aac-encoder 1.62.0 | Mozilla Public License 2.0 |
+
+相关许可证与构建说明：
+
+- [项目 LICENSE](LICENSE)
+- [Saira 字体许可证](dist/assets/OFL.txt)
+- [浏览器依赖说明](dist/vendor/README.md)
+- [MPL-2.0 许可证](dist/vendor/MPL-2.0.txt)
+
+AAC 扩展包含其上游说明所述的 FFmpeg AAC 编码器 WebAssembly 构建，具体来源与构建信息请参阅相应第三方说明。
+
+### 离线版随附的许可文件
+
+- [上游代码版权与 MIT 许可](assets/signal-replica-LICENSE.txt)
+- [Saira 字体许可](assets/Saira-OFL.txt)，适用于离线版随附的字体文件。
+- [MPL 2.0 全文](assets/MPL-2.0.txt)，对应打包进 `studio.bundle.js` 的 Mediabunny 和 AAC 编码组件。组件源码和构建说明见[浏览器依赖说明](dist/vendor/README.md)。
+
+### 关于媒体素材
+
+MIT License 不代表自动获得仓库中所有第三方音乐、字体、图片或其他媒体素材的使用许可。
+
+根目录离线版将完整的 [`dist/assets/audio.wav`](dist/assets/audio.wav) 内嵌到 `studio.bundle.js`。即使不复制 WAV 文件，分享离线包时也会包含该音轨。
+
+仓库未提供这条 WAV 音轨或 `assets/` 下 `EZ.m4a`、`HD.m4a`、`IN.m4a`、`AT.m4a` 四段音频的单独授权说明。复制、再分发、公开发布或商用这些音频、含音轨的离线包或导出作品前，请确认素材来源及授权范围。
+
+用户自行导入的素材仍受其原有版权及许可证约束。
+
+完整法律条款以仓库中的 `LICENSE` 及各第三方组件随附的许可证文件为准。
+
+---
+
+**SIGNAL Replica · Created by [Lylighte](https://github.com/Lylighte) · MIT License**
