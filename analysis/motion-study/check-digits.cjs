@@ -16,7 +16,7 @@ const ctx={save:noop,restore:noop,clearRect:noop,fillRect:noop,
   drawImage(sprite,x,y,w,h) {
     if(sprite?.text===undefined)return;
     const sx=w/sprite.width,sy=h/sprite.height;
-    strokes.push({text:sprite.text,x:x+w/2,y:y+h/2,sx,sy,ink:sprite.inkW*sx,height:sprite.inkH*sy});
+    strokes.push({text:sprite.text,x:x+w/2,y:y+h/2,sx,sy,ink:sprite.inkW*sx,height:sprite.inkH*sy,alpha:this.globalAlpha});
   }};
 Object.assign(renderer,{ctx,work:ctx,frame:{},setDesign:noop,
   glyph(text){
@@ -51,22 +51,44 @@ for(const input of ['125469','67890','17','71','47','8888','1047','7777','1111',
 }
 assert.equal(displayText('你好2026'),'2026');
 assert.equal(displayText('中文𠮷78'),'78');
-assert.equal(displayText('−００１７'),'-0017');
-for(const value of ['-1','-7','-17','-44','-123','-0017','-9999']){
+assert.equal(displayText('−０１７'),'-017');
+assert.equal(displayText('-1234'),'-123');
+assert.equal(displayText('1234'),'1234');
+assert.equal(window.SignalSymbols.valid('-9999'),false);
+for(const value of ['-1','-7','-17','-44','-123','-017','-999']){
   const row=trace(value);
   assert.equal(row.map(s=>s.text).join(''),'−'+value.slice(1));
   const [sign,first]=row;
   assert.ok(sign.x-sign.ink/2>145 && row.at(-1).x+row.at(-1).ink/2<816);
   assert.ok(sign.x+sign.ink/2<first.x-first.ink/2,value+' sign overlaps');
-  for(const f of [82,120,164,210,240,260,310]){
+  for(const f of [82,120,164,210,240,260,310,321,355]){
     trace(value,f,{trail:0});
     const signs=strokes.filter(s=>s.text==='−');
-    assert.equal(signs.length,f<260?1:0);
+    assert.equal(signs.length,f<=321?1:0);
     if(signs.length)assert.equal(signs[0].y,360);
     assert.ok(strokes.every(s=>/^[0-9−]$/.test(s.text)));
   }
 }
-console.log('PASS: signed values keep a fixed minus and one reel per digit.');
+for(const duration of [.5,1,1.4]){
+  const measure=t=>trace('-017',200+t*duration,{trail:0,leftText:'<AT',labelExit:200,exitDuration:duration});
+  const start=measure(0);
+  const get=(row,text)=>row.find(s=>s.text===text);
+  const sign=get(start,'−'), label=get(start,'<AT');
+  let previous=sign.x;
+  for(let t=1;t<=126;t++){
+    const row=measure(t), current=get(row,'−');
+    assert.ok(current.x<previous);
+    assert.equal(current.y,360);
+    assert.equal(current.alpha,1);
+    const left=get(row,'<AT');
+    assert.ok(current.x-left.x>=sign.x-label.x);
+    assert.ok(Math.abs((sign.x-current.x)-.9*(label.x-left.x))<1e-6);
+    previous=current.x;
+  }
+  assert.ok(get(measure(127),'−').x<previous);
+  assert.ok(!get(measure(160),'−'));
+}
+console.log('PASS: minus slides out with the left label without fading or rolling.');
 // Inspect all draw calls, including the rows outside the title whose
 // halos previously leaked across the top and bottom of a grid cell.
 for(const text of ['HD17','7878','A1b']){

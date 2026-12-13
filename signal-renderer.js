@@ -51,6 +51,11 @@
   const LABEL_SPREAD = [[73,242],[74,166],[75,103],[76,68],[77,47],[78,31],[79,19],[80,10],[81,4],[82,1],[85,0]];
   const LABEL_EXIT = [[195,0],[210,.6],[225,3],[240,9],[255,19],[270,34],
     [280,50],[290,71],[300,102],[305,123],[310,150],[315,183],[321,236]];
+  function labelExit(f,c){
+    const frame=(f-(c.labelExit??195))/(c.exitDuration??1)+195;
+    const distance=track(LABEL_EXIT,frame);
+    return {frame,left:distance*(c.exitLeft??1),right:distance*(c.exitRight??1)};
+  }
   const INK_WIDTH = [280,157,251,249,294,254,279,252,290,279];
   const INK_HEIGHT = [299,293,299,299,292,299,299,294,299,299];
   const DIGIT_HEIGHT = Math.max(...INK_HEIGHT);
@@ -328,26 +333,33 @@
       const ctx=this.work;
       let blurred=false;
       ctx.save();
-      // The sign belongs to the whole value. Reserve space once, then
-      // release it before the extra high-order reels enter from the left.
-      const signed=value.startsWith('-') ? 1-smooth((f-228)/32) : 0;
-      let bodyScale=1,bodyShift=0;
-      if(signed>0){
+      let bodyScale=1,bodyShift=0,signRight=0;
+      if(value.startsWith('-')){
+        const exit=labelExit(f,c);
         const span=single ? Math.min(540,DIGIT_WIDTH*fit) :
           standard ? 287*gap+DIGIT_WIDTH*fit*Math.min(1,gap) : count*cell;
-        const slot=Math.min(122*size,span*.42);
-        const scale=Math.min(1,(compact?648:540)/(span+slot));
+        const slot=span/count;
+        const scale=Math.min(1,(value.length===4?664:value.length===3?627:540)/(span+slot));
         const entryScale=columns[0].heightScale??1;
-        bodyScale=lerp(1,scale,signed);
-        bodyShift=(slot/2+(standard?7.5*gap:0))*scale*entryScale*signed;
         const sign=this.glyph('−');
         const k=slot*.79*scale*entryScale/sign.inkW;
-        const x=480-span*scale*entryScale/2;
-        ctx.save();
-        ctx.globalAlpha=signed*smooth((f-74)/7);
-        ctx.drawImage(sign.canvas,x-sign.canvas.width*k/2,360-sign.canvas.height*k/2,
-          sign.canvas.width*k,sign.canvas.height*k);
-        ctx.restore();
+        // Follow the label's displacement rather than racing to its end time.
+        // Once the label is gone, carry its last slope into the remaining move.
+        const start=480-span*scale*entryScale/2;
+        const w=sign.canvas.width*k,h=sign.canvas.height*k;
+        const tail=Math.max(0,exit.frame-321);
+        const travel=.9*(exit.left+tail*(53/6)*(c.exitLeft??1))+.35*tail*tail;
+        const x=start-travel;
+        const reserved=clamp(1-travel/(start+w/2));
+        bodyScale=lerp(1,scale,reserved);
+        bodyShift=(slot/2+(standard?7.5*gap:0))*scale*entryScale*reserved;
+        signRight=Math.max(0,x+slot*scale*entryScale/2);
+        if(reserved>0 && x+w/2>0){
+          ctx.save();
+          ctx.globalAlpha=smooth((f-74)/7);
+          ctx.drawImage(sign.canvas,x-w/2,360-h/2,w,h);
+          ctx.restore();
+        }
       }
       const visibleColumns=Math.min(columns.length,Math.max(count,maxColumns));
       for(let i=0;i<visibleColumns;i++) {
@@ -365,6 +377,10 @@
         const endX=480+((maxColumns-1)/2-i)*(c.finalGap??229);
         const x=standard ? column.x+(column.x-480)*(gap-1)*(1-shift)-shift*finalShift :
           lerp(startX,endX,c.studio?shift:0);
+        // Reveal added reels only as the moving sign clears their space.
+        const reveal=i>=count && signRight>0
+          ? smooth((480+(x-480)*bodyScale+bodyShift-signRight)/Math.max(1,cell*bodyScale)) : 1;
+        if(!reveal)continue;
         // Integrate every glyph crossing the shutter. As exposure increases,
         // the visible trail can span several rows of the moving number strip.
         const blur=column.blur*(c.trail/70)*opening;
@@ -376,7 +392,7 @@
         const travel=Math.abs(steps+(H/2-centerY)/pitch);
         const neighborAlpha=compact ? smooth((travel-.07)/.10) : 1;
         for(let j=-radius;j<=radius;j++){
-          const alpha=column.alpha*(j===0 ? 1 : neighborAlpha);
+          const alpha=column.alpha*reveal*(j===0 ? 1 : neighborAlpha);
           if(alpha<=0)continue;
           const y=centerY+j*pitch;
           if(f>=97 && f<167 && j!==0 && (y+150*sy<0 || y-150*sy>H))continue;
@@ -409,14 +425,13 @@
       if(blurred)this.flushShutter(f,c.trail);
     }
     drawLabels(f,c) {
-      const exitFrame=(f-(c.labelExit??195))/(c.exitDuration??1)+195;
-      if(exitFrame>321)return;
+      const exit=labelExit(f,c);
+      if(exit.frame>321)return;
       const value=displayText(c.mainText);
-      const chars=Math.max(magnitude(value).length,value.startsWith('-')?3:0);
+      const chars=value.length;
       const room=chars>2 ? (chars===4 ? 55 : 39)*Math.min(1.08,c.numberGap/225) : 0;
       const spread=track(LABEL_SPREAD,f)-room*smooth((f-74)/8);
-      const exit=track(LABEL_EXIT,exitFrame);
-      const left=spread-exit*(c.exitLeft??1),right=spread-exit*(c.exitRight??1);
+      const left=spread-exit.left,right=spread-exit.right;
       const end=({EZ:822,HD:826,IN:818,AT:822})[c.sourcePreset];
       const scale=(c.labelSize??32)/32;
       for(const [text,x,y] of [[c.leftText,159+left+(c.labelLeft??0),363.5],[c.rightText,end-right+(c.labelRight??0),365]]){
