@@ -1458,6 +1458,10 @@
       if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) throw new Error("位置关键帧需包含 x、y。");
       return { x: finite(value2.x, "位置 x"), y: finite(value2.y, "位置 y") };
     }
+    if (property === "leftText" || property === "rightText") {
+      if (typeof value2 !== "string" || Array.from(value2).length > 20) throw new Error("左右标签需为不超过 20 个字符的文字，留空可隐藏。");
+      return value2;
+    }
     if (["label", "value", "text"].includes(property)) {
       if (typeof value2 !== "string") throw new Error("文字关键帧的值需为字符串。");
       if (Array.from(value2).length > 256) throw new Error("文字关键帧不能超过 256 个字符。");
@@ -1518,6 +1522,7 @@
   function interpolateKeyframeTrack(track, time, { baseValue } = {}) {
     const points = normalizeKeyframes(track), at3 = finite(time, "预览时间");
     if (!points.length) return clone(baseValue);
+    if (at3 < points[0].time && ["leftText", "rightText"].includes(parseKeyframePath(points[0].path).at(-1))) return clone(baseValue);
     if (at3 < points[0].time) return clone(baseValue === void 0 ? points[0].value : baseValue);
     if (at3 >= points.at(-1).time) return clone(points.at(-1).value);
     let rightIndex = points.findIndex((point) => point.time > at3);
@@ -1574,7 +1579,7 @@
         easeInOut: "ease-in-out"
       });
       BLOCKED_SEGMENTS = /* @__PURE__ */ new Set(["__proto__", "prototype", "constructor"]);
-      OPTION_PROPERTIES = /* @__PURE__ */ new Set(["value", "label", "position", "scale", "opacity"]);
+      OPTION_PROPERTIES = /* @__PURE__ */ new Set(["value", "label", "leftText", "rightText", "position", "scale", "opacity"]);
       LAYER_PROPERTIES = /* @__PURE__ */ new Set(["position", "x", "y", "scale", "scaleX", "scaleY", "rotation", "opacity", "text", "effects"]);
       clone = (value2) => {
         if (value2 === void 0) return void 0;
@@ -12877,11 +12882,22 @@ Mediabunny was loaded twice. This will likely cause Mediabunny not to work corre
     }));
     $("timeline-zoom").addEventListener("input", () => safe(() => update({ timeline: { zoom: number2("timeline-zoom") } }, "时间轴缩放已更新。")));
     function keyframeValue(path, raw) {
-      if (/\.(?:label|value|text)$/.test(path)) return String(raw);
+      if (/\.(?:label|value|text|leftText|rightText)$/.test(path)) return String(raw);
       const parsed = Number(raw);
       if (!Number.isFinite(parsed)) throw new Error("此关键帧需要数值。");
       return parsed;
     }
+    $("keyframe-property").addEventListener("change", () => {
+      const property = value("keyframe-property").split(".").at(-1);
+      const field2 = $("keyframe-value");
+      const side = property === "leftText" || property === "rightText";
+      field2.placeholder = side ? "留空隐藏此侧" : "";
+      if (!side) return;
+      refreshProject();
+      const frame2 = createProjectRenderState(project, app.getState().time);
+      const option = frame2.options.find((item) => item.id === frame2.selectedId);
+      if (option) field2.value = option[property] ?? (property === "leftText" ? "<" + option.label : ">");
+    });
     function resolvedKeyframePath() {
       const requested = value("keyframe-property");
       if (requested.startsWith("options.selected.")) return requested.replace("options.selected.", `options.${project.preview.selectedId}.`);
