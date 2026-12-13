@@ -140,9 +140,9 @@
   function validateOption(option) {
     if (!option || typeof option !== "object") throw new Error("选项格式无效。");
     const label = String(option.label ?? "").trim();
-    const value2 = String(option.value ?? "").trim().replace(/[０-９]/g, (c2) => String(c2.charCodeAt(0) - 65296));
+    const value2 = window.SignalSymbols.normalize(option.value);
     if (!label || Array.from(label).length > APP_CONFIG.maxLabelLength) throw new Error("选项名称需为 1–12 个字符。");
-    if (!/^[A-Za-z0-9]{1,4}$/.test(value2)) throw new Error("请输入 1–4 位数字或英文字母。");
+    if (!window.SignalSymbols.valid(value2)) throw new Error("请输入 1–4 位数字或英文字母，负号仅用于整数。");
     if (typeof option.id !== "string" || !option.id.trim()) throw new Error("选项缺少有效标识。");
     const result = { id: option.id, label, value: value2 };
     for (const key of ["leftText", "rightText"]) if (typeof option[key] === "string") result[key] = Array.from(option[key]).slice(0, 20).join("");
@@ -1157,7 +1157,8 @@
             ctx.translate(x + (transform.x ?? 0), y + (transform.y ?? 0) - jump * 28);
             ctx.rotate((rotation + (transform.rotation ?? 0)) * Math.PI / 180);
             ctx.scale(scale * (transform.scale ?? 1), scale * (transform.scale ?? 1));
-            this.panelZoom = panels.length === 1 && option.value.length >= 3 ? clamp(this.logicalWidth / (720 * scale), 1, option.value.length === 4 ? 1.32 : 1.2) : 1;
+            const places = window.SignalSymbols.magnitude(option.value).length;
+            this.panelZoom = panels.length === 1 && places >= 3 ? clamp(this.logicalWidth / (720 * scale), 1, places === 4 ? 1.32 : 1.2) : 1;
             ctx.beginPath();
             ctx.rect(360 - 360 * this.panelZoom, 0, 720 * this.panelZoom, 540);
             ctx.clip();
@@ -13347,9 +13348,9 @@ Mediabunny was loaded twice. This will likely cause Mediabunny not to work corre
       for (const [index, line] of lines.entries()) {
         const split = line.indexOf("|");
         if (split < 1) throw new Error(`第 ${index + 1} 行需使用“标签|字母数字”格式。`);
-        const label = line.slice(0, split).trim(), numberValue = line.slice(split + 1).trim();
+        const label = line.slice(0, split).trim(), numberValue = window.SignalSymbols.normalize(line.slice(split + 1));
         if (!label || Array.from(label).length > 12) throw new Error(`第 ${index + 1} 行标签需为 1–12 个字符。`);
-        if (!/^[a-zA-Z0-9]{1,4}$/.test(numberValue)) throw new Error(`第 ${index + 1} 行需为 1–4 位英文字母或数字。`);
+        if (!window.SignalSymbols.valid(numberValue)) throw new Error(`第 ${index + 1} 行需为 1–4 位英文字母或数字，负号仅用于整数。`);
         const variant = structuredClone(project), option = variant.options.find((item) => item.id === selectedId);
         option.label = label;
         option.value = numberValue;
@@ -14096,7 +14097,7 @@ Mediabunny was loaded twice. This will likely cause Mediabunny not to work corre
   function phaseLabel() {
     const active = state.view === "single" ? state.options.filter((option) => option.id === state.selectedId) : state.options;
     const frame2 = createProjectRenderState(state.project, state.time, { images: layerImages });
-    return getPhase(frame2.signalTime, frame2.design, Math.max(...active.map((option) => option.value.length)));
+    return getPhase(frame2.signalTime, frame2.design, Math.max(...active.map((option) => window.SignalSymbols.magnitude(option.value).length)));
   }
   function draw() {
     if (!state.ready) return;
@@ -14162,7 +14163,7 @@ Mediabunny was loaded twice. This will likely cause Mediabunny not to work corre
       value2.inputMode = "text";
       value2.autocapitalize = "off";
       value2.spellcheck = false;
-      value2.title = "1–4 位英文字母或数字，区分大小写";
+      value2.title = "1–4 位英文字母或数字，负整数可加前缀 -，如 -0017";
       value2.setAttribute("aria-label", `选项 ${index + 1} 字母或数字`);
       value2.readOnly = locked;
       value2.autocomplete = "off";
@@ -14180,6 +14181,10 @@ Mediabunny was loaded twice. This will likely cause Mediabunny not to work corre
         input.setAttribute("aria-describedby", error.id);
         const editValue = (event) => {
           if (locked || event.isComposing) return;
+          if (input === value2 && /^[-−－]$/.test(value2.value)) {
+            value2.value = "-";
+            return;
+          }
           const clean = window.SignalSymbols.displayText(value2.value);
           if (clean !== value2.value) value2.value = clean;
           try {
@@ -14963,7 +14968,7 @@ Mediabunny was loaded twice. This will likely cause Mediabunny not to work corre
       const option = {
         id: key.toLowerCase(),
         label: Array.from(c3.menuText.trim() || key).slice(0, 12).join(""),
-        value: window.SignalSymbols.displayText(c3.mainText) || "0",
+        value: window.SignalSymbols.displayText(c3.mainText).replace(/^-$/, "") || "0",
         sourcePreset: c3.sourcePreset
       };
       if (c3.leftText !== "<" + c3.menuText) option.leftText = c3.leftText;

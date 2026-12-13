@@ -55,7 +55,7 @@
   const INK_HEIGHT = [299,293,299,299,292,299,299,294,299,299];
   const DIGIT_HEIGHT = Math.max(...INK_HEIGHT);
   const DIGIT_WIDTH = Math.max(...INK_WIDTH);
-  const {MAX_CHARS, displayText, alphabet, symbolAt} = window.SignalSymbols;
+  const {MAX_CHARS, displayText, magnitude, alphabet, symbolAt} = window.SignalSymbols;
 
   // Peak light at increasing radii from the optical centre, measured
   // between the negative flashes. Only attenuates light from moving ink.
@@ -207,8 +207,9 @@
       const bh=Math.max(1,b.actualBoundingBoxAscent+b.actualBoundingBoxDescent);
       const digit=!label && original && !stroke && /^\d$/.test(value);
       const stretch=label?Math.min(1.12,176/bw):Math.min(1.15,608/bw,300/bh);
-      const inkW=digit?INK_WIDTH[+value]:bw*stretch;
-      const inkH=digit?DIGIT_HEIGHT:label?bh:bh*Math.min(1,stretch);
+      const minus=!label && value==='−';
+      const inkW=minus?144:digit?INK_WIDTH[+value]:bw*stretch;
+      const inkH=minus?52:digit?DIGIT_HEIGHT:label?bh:bh*Math.min(1,stretch);
       const pad=label?Math.max(42,(c.labelRadius??14)*3):Math.max(58,this.glowRadius*3), w=2*Math.ceil(inkW/2+pad),h=2*Math.ceil(inkH/2+pad);
       const mask=makeCanvas(w,h), m=mask.getContext('2d');
       m.font=font;
@@ -216,7 +217,9 @@
       m.textAlign='center';m.textBaseline='alphabetic';
       m.translate(w/2,h/2);
       m.fillStyle=m.strokeStyle='#fff';
-      if(digit && '01478'.includes(value)){
+      if(minus){
+        m.fillRect(-inkW/2,-inkH/2,inkW,inkH);
+      }else if(digit && '01478'.includes(value)){
         drawNumeral(m,value,inkW,inkH);
       }else{
         m.scale(inkW/bw,inkH/bh);
@@ -303,7 +306,7 @@
       this.work.drawImage(this.shutter,0,0,W,H);
     }
     drawReels(f,c) {
-      const chars=displayText(c.mainText);
+      const value=displayText(c.mainText),chars=magnitude(value);
       if(!chars)return;
       const count=chars.length, size=c.numberSize/320, gap=c.numberGap/225;
       const standard=count===2;
@@ -325,6 +328,27 @@
       const ctx=this.work;
       let blurred=false;
       ctx.save();
+      // The sign belongs to the whole value. Reserve space once, then
+      // release it before the extra high-order reels enter from the left.
+      const signed=value.startsWith('-') ? 1-smooth((f-228)/32) : 0;
+      let bodyScale=1,bodyShift=0;
+      if(signed>0){
+        const span=single ? Math.min(540,DIGIT_WIDTH*fit) :
+          standard ? 287*gap+DIGIT_WIDTH*fit*Math.min(1,gap) : count*cell;
+        const slot=Math.min(122*size,span*.42);
+        const scale=Math.min(1,(compact?648:540)/(span+slot));
+        const entryScale=columns[0].heightScale??1;
+        bodyScale=lerp(1,scale,signed);
+        bodyShift=(slot/2+(standard?7.5*gap:0))*scale*entryScale*signed;
+        const sign=this.glyph('−');
+        const k=slot*.79*scale*entryScale/sign.inkW;
+        const x=480-span*scale*entryScale/2;
+        ctx.save();
+        ctx.globalAlpha=signed*smooth((f-74)/7);
+        ctx.drawImage(sign.canvas,x-sign.canvas.width*k/2,360-sign.canvas.height*k/2,
+          sign.canvas.width*k,sign.canvas.height*k);
+        ctx.restore();
+      }
       const visibleColumns=Math.min(columns.length,Math.max(count,maxColumns));
       for(let i=0;i<visibleColumns;i++) {
         const column=columns[i];
@@ -364,7 +388,8 @@
           if(single) sx=Math.min(sx,540/sprite.inkW);
           if(compact) sx=Math.min(sx,cell*1.03*(column.heightScale??1)/sprite.inkW);
           if(c.studio)sx=lerp(sx,(standard?sx:.789*size*width)*c.studio.finalWidth/.6,shift);
-          const cx=x+(text==='1'?-15:0)*sx;
+          sx*=bodyScale;
+          const cx=480+(x-480)*bodyScale+bodyShift+(text==='1'?-15:0)*sx;
           if(blur>18){
             if(!blurred){this.density.fill(0);blurred=true;}
             this.smear(sprite,cx,y,sx,sy,blur,alpha*gain);
@@ -386,7 +411,8 @@
     drawLabels(f,c) {
       const exitFrame=(f-(c.labelExit??195))/(c.exitDuration??1)+195;
       if(exitFrame>321)return;
-      const chars=displayText(c.mainText).length;
+      const value=displayText(c.mainText);
+      const chars=Math.max(magnitude(value).length,value.startsWith('-')?3:0);
       const room=chars>2 ? (chars===4 ? 55 : 39)*Math.min(1.08,c.numberGap/225) : 0;
       const spread=track(LABEL_SPREAD,f)-room*smooth((f-74)/8);
       const exit=track(LABEL_EXIT,exitFrame);

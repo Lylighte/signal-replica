@@ -20,7 +20,7 @@ const ctx={save:noop,restore:noop,clearRect:noop,fillRect:noop,
   }};
 Object.assign(renderer,{ctx,work:ctx,frame:{},setDesign:noop,
   glyph(text){
-    const inkW=widths[+text]??300,inkH=299;
+    const inkW=text==='−'?144:widths[+text]??300,inkH=text==='−'?52:299;
     return {inkW,inkH,canvas:{text,inkW,inkH,width:inkW+116,height:inkH+116}};
   }});
 function trace(mainText,frame=120,patch={}) {
@@ -51,6 +51,22 @@ for(const input of ['125469','67890','17','71','47','8888','1047','7777','1111',
 }
 assert.equal(displayText('你好2026'),'2026');
 assert.equal(displayText('中文𠮷78'),'78');
+assert.equal(displayText('−００１７'),'-0017');
+for(const value of ['-1','-7','-17','-44','-123','-0017','-9999']){
+  const row=trace(value);
+  assert.equal(row.map(s=>s.text).join(''),'−'+value.slice(1));
+  const [sign,first]=row;
+  assert.ok(sign.x-sign.ink/2>145 && row.at(-1).x+row.at(-1).ink/2<816);
+  assert.ok(sign.x+sign.ink/2<first.x-first.ink/2,value+' sign overlaps');
+  for(const f of [82,120,164,210,240,260,310]){
+    trace(value,f,{trail:0});
+    const signs=strokes.filter(s=>s.text==='−');
+    assert.equal(signs.length,f<260?1:0);
+    if(signs.length)assert.equal(signs[0].y,360);
+    assert.ok(strokes.every(s=>/^[0-9−]$/.test(s.text)));
+  }
+}
+console.log('PASS: signed values keep a fixed minus and one reel per digit.');
 // Inspect all draw calls, including the rows outside the title whose
 // halos previously leaked across the top and bottom of a grid cell.
 for(const text of ['HD17','7878','A1b']){
