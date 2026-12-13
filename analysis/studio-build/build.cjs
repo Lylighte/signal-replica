@@ -47,11 +47,13 @@ edit(studio,"$('add-option').disabled=state.options.length>=APP_CONFIG.maxOption
 edit(studio,"const $=id=>document.getElementById(id)", "import {originalTrack} from './reference-tracks.js';\nconst $=id=>document.getElementById(id)");
 edit(studio,"'assets/audio.wav':source", "originalTrack():source");
 edit(studio,"rebuildPreviewRenderer();$('timeline').max=", "audio.src=originalTrack();\nrebuildPreviewRenderer();$('timeline').max=");
-edit(studio,"value.inputMode='numeric';value.maxLength=4;", "value.inputMode='text';value.autocapitalize='off';value.spellcheck=false;value.title='1–4 位英文字母或数字，区分大小写';");
+edit(studio,"value.inputMode='numeric';value.maxLength=4;", "value.inputMode='text';value.autocapitalize='off';value.spellcheck=false;value.title='1–4 位英文字母或数字，负整数可加前缀 -，如 -0017';");
+edit(studio,'active.map(option=>option.value.length)','active.map(option=>window.SignalSymbols.magnitude(option.value).length)');
 edit(studio,'} 数字'+String.fromCharCode(96), '} 字母或数字'+String.fromCharCode(96));
 edit(studio,"input.addEventListener('input',()=>{\n        if(locked)return;",[
   "const editValue=event=>{",
   "        if(locked||event.isComposing)return;",
+  "        if(input===value && /^[-−－]$/.test(value.value)){value.value='-';return;}",
   "        const clean=window.SignalSymbols.displayText(value.value);",
   "        if(clean!==value.value)value.value=clean;"
 ].join('\n'));
@@ -69,15 +71,17 @@ edit(studio,'function registerTools(){',fs.readFileSync(path.join(__dirname,'stu
 edit(studio,'try{\n  renderDesignEditor();await','async function startStudio(){\ntry{\n  renderDesignEditor();await');
 edit(studio,'state.ready=true;renderEditor();setView','state.ready=true;restoreLocalProject();renderEditor();setView');
 files[studio]+='\n}\nvoid startStudio();\n';
-edit('config.js','/^\\d{1,4}$/','/^[A-Za-z0-9]{1,4}$/');
-edit('config.js','数字需为 1–4 位非负整数。','请输入 1–4 位数字或英文字母。');
+edit('config.js',"String(option.value ?? '').trim().replace(/[０-９]/g, c => String(c.charCodeAt(0)-65296))","window.SignalSymbols.normalize(option.value)");
+edit('config.js','/^\\d{1,4}$/.test(value)','window.SignalSymbols.valid(value)');
+edit('config.js','数字需为 1–4 位非负整数。','请输入 1–4 位数字或英文字母，负号仅用于整数。');
 edit('engine.js','initialDigit:primary?Number(value[sourceIndex]):0,',[
   'initialSymbol:primary?value[sourceIndex]:window.SignalSymbols.alphabet(value[0])[0],',
   'initialDigit:primary&&/^[0-9]$/.test(value[sourceIndex])?Number(value[sourceIndex]):0,'
 ].join(''));
 edit('engine.js','modulo(column.initialDigit+whole+k,10)','window.SignalSymbols.symbolAt(column.initialSymbol,whole+k)');
-edit('studio-features.js','/^\\d{1,4}$/','/^[a-zA-Z0-9]{1,4}$/');
-edit('studio-features.js','行数字需为 1–4 位。','行需为 1–4 位英文字母或数字。');
+edit('studio-features.js','numberValue=line.slice(split+1).trim()','numberValue=window.SignalSymbols.normalize(line.slice(split+1))');
+edit('studio-features.js','/^\\d{1,4}$/.test(numberValue)','window.SignalSymbols.valid(numberValue)');
+edit('studio-features.js','行数字需为 1–4 位。','行需为 1–4 位英文字母或数字，负号仅用于整数。');
 files['studio-features.js']=files['studio-features.js'].replaceAll('标签|数字','标签|字母数字');
 
 // Relative fetch() is disallowed under file://. Embed the same resources
@@ -101,7 +105,7 @@ edit(html,'<details class="studio-group" open><summary>颜色主题</summary>',[
   '<p class="advanced-note">默认左侧跟随选项名，右侧显示 &gt;。留空可隐藏对应标签。</p></details>',
   '<details class="studio-group" open><summary>颜色主题</summary>'
 ].join('\n'));
-edit(html,'>字母数字 ≤4</span>', '>字母数字（≤4）</span>');
+edit(html,'>字母数字 ≤4</span>', '>字母 / ±数字</span>');
 edit('config.js','return { id: option.id, label, value };',[
   'const result = {id:option.id,label,value};',
   "  for(const key of ['leftText','rightText'])if(typeof option[key]==='string')result[key]=Array.from(option[key]).slice(0,20).join('');",
@@ -134,7 +138,7 @@ edit(engine,'    output.drawImage(this.scanlines,0,0);','    if(design.scanLineW
 edit(engine,'this.signalDistortion.apply(this.canvas,output,t,design,entranceGlitch,this.pixelScale);',
   "if(window.SignalStudioMotion.useDistortion(design))this.signalDistortion.apply(this.canvas,output,t,design,entranceGlitch,this.pixelScale);");
 edit(engine,'ctx.beginPath();ctx.rect(0,0,720,540);ctx.clip();',
-  'this.panelZoom=panels.length===1 && option.value.length>=3 ? clamp(this.logicalWidth/(720*scale),1,option.value.length===4?1.32:1.20):1;ctx.beginPath();ctx.rect(360-360*this.panelZoom,0,720*this.panelZoom,540);ctx.clip();');
+  'const places=window.SignalSymbols.magnitude(option.value).length;this.panelZoom=panels.length===1 && places>=3 ? clamp(this.logicalWidth/(720*scale),1,places===4?1.32:1.20):1;ctx.beginPath();ctx.rect(360-360*this.panelZoom,0,720*this.panelZoom,540);ctx.clip();');
 edit(engine,'    this.screenCurve.dispose();','    this.referencePanel=null;\n    this.screenCurve.dispose();');
 for(const file of ['studio.js','render-export.js']){
   for(const [group,field,weight] of [['number','numberWeight',900],['text','labelWeight',400]]){
