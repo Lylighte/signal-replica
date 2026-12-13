@@ -6,11 +6,11 @@
   // Older projects allowed a sign plus four digits. Drop a redundant
   // leading zero only when the numeric value can be preserved.
   const fromProject = value => normalize(value).replace(/^-0(?=\d{3}$)/,'-');
-  const valid = value => value.length<=MAX_CHARS && /^(?:[0-9A-Za-z]+|-[0-9]+)$/.test(value);
+  const valid = value => value.length<=MAX_CHARS && /^-?[0-9A-Za-z]+$/.test(value);
   function displayText(value) {
     const text=normalize(value);
-    if(text.startsWith('-'))return '-'+text.replace(/\D/g,'').slice(0,MAX_CHARS-1);
-    return text.replace(/[^0-9A-Za-z]/g,'').slice(0,MAX_CHARS);
+    const prefix=text.startsWith('-')?'-':'';
+    return (prefix+text.replace(/[^0-9A-Za-z]/g,'')).slice(0,MAX_CHARS);
   }
   const magnitude = value => String(value).replace(/^-/,'');
   function alphabet(char) {

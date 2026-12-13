@@ -47,7 +47,7 @@ edit(studio,"$('add-option').disabled=state.options.length>=APP_CONFIG.maxOption
 edit(studio,"const $=id=>document.getElementById(id)", "import {originalTrack} from './reference-tracks.js';\nconst $=id=>document.getElementById(id)");
 edit(studio,"'assets/audio.wav':source", "originalTrack():source");
 edit(studio,"rebuildPreviewRenderer();$('timeline').max=", "audio.src=originalTrack();\nrebuildPreviewRenderer();$('timeline').max=");
-edit(studio,"value.inputMode='numeric';value.maxLength=4;", "value.inputMode='text';value.autocapitalize='off';value.spellcheck=false;value.title='最多 4 个字符，负号占 1 位，如 -017';");
+edit(studio,"value.inputMode='numeric';value.maxLength=4;", "value.inputMode='text';value.autocapitalize='off';value.spellcheck=false;value.title='最多 4 个字符，开头可加一个 -，如 -Az7';");
 edit(studio,'} 数字'+String.fromCharCode(96), '} 字母或数字'+String.fromCharCode(96));
 edit(studio,"input.addEventListener('input',()=>{\n        if(locked)return;",[
   "const editValue=event=>{",
@@ -72,7 +72,7 @@ edit(studio,'state.ready=true;renderEditor();setView','state.ready=true;restoreL
 files[studio]+='\n}\nvoid startStudio();\n';
 edit('config.js',"String(option.value ?? '').trim().replace(/[０-９]/g, c => String(c.charCodeAt(0)-65296))","window.SignalSymbols.fromProject(option.value)");
 edit('config.js','/^\\d{1,4}$/.test(value)','window.SignalSymbols.valid(value)');
-edit('config.js','数字需为 1–4 位非负整数。','请输入 1–4 个字母或数字，负数限负号加 1–3 位数字。');
+edit('config.js','数字需为 1–4 位非负整数。','请输入字母或数字，开头可加一个 -，总长 1–4 个字符。');
 edit('engine.js','initialDigit:primary?Number(value[sourceIndex]):0,',[
   'initialSymbol:primary?value[sourceIndex]:window.SignalSymbols.alphabet(value[0])[0],',
   'initialDigit:primary&&/^[0-9]$/.test(value[sourceIndex])?Number(value[sourceIndex]):0,'
@@ -80,7 +80,7 @@ edit('engine.js','initialDigit:primary?Number(value[sourceIndex]):0,',[
 edit('engine.js','modulo(column.initialDigit+whole+k,10)','window.SignalSymbols.symbolAt(column.initialSymbol,whole+k)');
 edit('studio-features.js','numberValue=line.slice(split+1).trim()','numberValue=window.SignalSymbols.normalize(line.slice(split+1))');
 edit('studio-features.js','/^\\d{1,4}$/.test(numberValue)','window.SignalSymbols.valid(numberValue)');
-edit('studio-features.js','行数字需为 1–4 位。','行最多 4 个字符，负数限负号加 1–3 位数字。');
+edit('studio-features.js','行数字需为 1–4 位。','行需填写字母或数字，开头可加一个 -，总长 1–4 个字符。');
 files['studio-features.js']=files['studio-features.js'].replaceAll('标签|数字','标签|字母数字');
 
 // Side text is optional. An absent override follows the live option label

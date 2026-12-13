@@ -53,7 +53,12 @@ async function check(){
   type('-1234');assert.equal(input.value,'-123');
   type('−０１７');assert.equal(input.value,'-017');
   assert.equal(JSON.parse(api.exportSettings()).options[0].value,'-017');
-  for(const value of ['-','--42','-A1','-1234','-12345']){
+  for(const value of ['-A','-abc','-A1','-Az7']){
+    type(value);
+    assert.equal(input.value,value);
+    assert.equal(JSON.parse(api.exportSettings()).options[0].value,value);
+  }
+  for(const value of ['-','--42','A-1','-a-','A1-','-1234','-12345']){
     assert.throws(()=>api.setOptions([{id:'bad',label:'BAD',value}]));
   }
   input.value='A中z7-9Z';input.dispatchEvent(new w.Event('input'));
@@ -123,7 +128,7 @@ async function check(){
   $('keyframe-value').value='300';$('keyframe-add').click();
   assert.equal(api.getProject().timeline.keyframes.length,1,$('advanced-status').textContent);
   $('layer-add').click();assert.equal(api.getProject().layers.length,1,$('advanced-status').textContent);
-  $('batch-variants').value='EX|A7z9\nEZ|-017';$('batch-add-variants').click();
+  $('batch-variants').value='EX|-Az7\nEZ|-017';$('batch-add-variants').click();
   assert.ok($('batch-list').children.length>=2,$('advanced-status').textContent);
   assert.ok($('template-gallery').children.length);
   const rename=d.querySelector('#option-list .option-row input');
@@ -150,11 +155,6 @@ async function check(){
   assert.equal(api.getProject().options[0].rightText,'右侧');
   assert.equal(api.getProject().options[2].rightText,'');
   assert.ok(!('leftText' in api.getProject().options[0]));
-  // Count logical panels without rasterizing the grid.
-  const panels=[];
-  w.SignalStudioMotion.panel=(_renderer,_ctx,option)=>panels.push(option.id);
-  while(api.getProject().options.length<16){
-    const count=api.getProject().options.length;
   api.setView('single','ez');
   const addSideKey=(time,property,expected,text)=>{
     api.seek(time);
@@ -176,6 +176,11 @@ async function check(){
   }
   w.SignalCore.SignalRenderer.prototype.render=render;
   console.log('PASS: independent side text keyframes, empty text and seeking across import.');
+  // Count logical panels without rasterizing the grid.
+  const panels=[];
+  w.SignalStudioMotion.panel=(_renderer,_ctx,option)=>panels.push(option.id);
+  while(api.getProject().options.length<16){
+    const count=api.getProject().options.length;
     $('add-option').click();
     assert.equal(api.getProject().options.length,count+1);
   }

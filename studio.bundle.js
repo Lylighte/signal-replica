@@ -142,7 +142,7 @@
     const label = String(option.label ?? "").trim();
     const value2 = window.SignalSymbols.fromProject(option.value);
     if (!label || Array.from(label).length > APP_CONFIG.maxLabelLength) throw new Error("选项名称需为 1–12 个字符。");
-    if (!window.SignalSymbols.valid(value2)) throw new Error("请输入 1–4 个字母或数字，负数限负号加 1–3 位数字。");
+    if (!window.SignalSymbols.valid(value2)) throw new Error("请输入字母或数字，开头可加一个 -，总长 1–4 个字符。");
     if (typeof option.id !== "string" || !option.id.trim()) throw new Error("选项缺少有效标识。");
     const result = { id: option.id, label, value: value2 };
     for (const key of ["leftText", "rightText"]) if (typeof option[key] === "string") result[key] = Array.from(option[key]).slice(0, 20).join("");
@@ -13366,7 +13366,7 @@ Mediabunny was loaded twice. This will likely cause Mediabunny not to work corre
         if (split < 1) throw new Error(`第 ${index + 1} 行需使用“标签|字母数字”格式。`);
         const label = line.slice(0, split).trim(), numberValue = window.SignalSymbols.normalize(line.slice(split + 1));
         if (!label || Array.from(label).length > 12) throw new Error(`第 ${index + 1} 行标签需为 1–12 个字符。`);
-        if (!window.SignalSymbols.valid(numberValue)) throw new Error(`第 ${index + 1} 行最多 4 个字符，负数限负号加 1–3 位数字。`);
+        if (!window.SignalSymbols.valid(numberValue)) throw new Error(`第 ${index + 1} 行需填写字母或数字，开头可加一个 -，总长 1–4 个字符。`);
         const variant = structuredClone(project), option = variant.options.find((item) => item.id === selectedId);
         option.label = label;
         option.value = numberValue;
@@ -14179,7 +14179,7 @@ Mediabunny was loaded twice. This will likely cause Mediabunny not to work corre
       value2.inputMode = "text";
       value2.autocapitalize = "off";
       value2.spellcheck = false;
-      value2.title = "最多 4 个字符，负号占 1 位，如 -017";
+      value2.title = "最多 4 个字符，开头可加一个 -，如 -Az7";
       value2.setAttribute("aria-label", `选项 ${index + 1} 字母或数字`);
       value2.readOnly = locked;
       value2.autocomplete = "off";
