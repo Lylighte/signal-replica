@@ -134,7 +134,9 @@ async function check(){
   assert.ok(audioURL.startsWith('data:audio/wav;base64,'));
   assert.ok(Buffer.from(audioURL.split(',')[1],'base64').equals(
     fs.readFileSync(path.resolve(__dirname,'../../dist/assets/audio.wav'))));
-  type('-017');
+  const currentInput=d.querySelector('.number-input');
+  currentInput.value='-017';
+  currentInput.dispatchEvent(new w.Event('input'));
   const before=JSON.parse(api.exportSettings()); api.importSettings(JSON.stringify(before));
   assert.equal(api.getProject().options[0].value,'-017');
   assert.equal(d.querySelector('.number-input').value,'-017');
@@ -153,6 +155,27 @@ async function check(){
   w.SignalStudioMotion.panel=(_renderer,_ctx,option)=>panels.push(option.id);
   while(api.getProject().options.length<16){
     const count=api.getProject().options.length;
+  api.setView('single','ez');
+  const addSideKey=(time,property,expected,text)=>{
+    api.seek(time);
+    change('keyframe-property','options.selected.'+property);
+    assert.equal($('keyframe-value').value,expected);
+    $('keyframe-value').value=text;
+    $('keyframe-add').click();
+    assert.ok(api.getProject().timeline.keyframes.some(k=>k.path==='options.ez.'+property &&
+      k.time===time && k.value===text),$('advanced-status').textContent);
+  };
+  addSideKey(6,'leftText','<NEW','<左');
+  addSideKey(6,'rightText','右侧','14>');
+  addSideKey(7,'rightText','14>','');
+  api.importSettings(api.exportSettings());
+  w.SignalCore.SignalRenderer.prototype.render=function(f,c){seen.push([c.leftText,c.rightText]);};
+  for(const [time,l,r] of [[179/30,'<NEW','右侧'],[6,'<左','14>'],[7,'<左',''],[5,'<NEW','右侧']]){
+    api.seek(time);
+    assert.deepEqual(seen.at(-1),[l,r]);
+  }
+  w.SignalCore.SignalRenderer.prototype.render=render;
+  console.log('PASS: independent side text keyframes, empty text and seeking across import.');
     $('add-option').click();
     assert.equal(api.getProject().options.length,count+1);
   }

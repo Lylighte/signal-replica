@@ -83,6 +83,36 @@ edit('studio-features.js','/^\\d{1,4}$/.test(numberValue)','window.SignalSymbols
 edit('studio-features.js','行数字需为 1–4 位。','行最多 4 个字符，负数限负号加 1–3 位数字。');
 files['studio-features.js']=files['studio-features.js'].replaceAll('标签|数字','标签|字母数字');
 
+// Side text is optional. An absent override follows the live option label
+// until its first keyframe, while an empty string explicitly hides a side.
+const labelOption='<option value="options.selected.label">选中标签</option>';
+edit(html,labelOption,labelOption+
+  '<option value="options.selected.leftText">选中左标签（&lt;）</option>'+
+  '<option value="options.selected.rightText">选中右标签（&gt;）</option>');
+edit('keyframes.js',"'value','label','position'","'value','label','leftText','rightText','position'");
+edit('keyframes.js',"if(['label','value','text'].includes(property)){",`
+  if(property==='leftText'||property==='rightText'){
+    if(typeof value!=='string'||Array.from(value).length>20)throw new Error('左右标签需为不超过 20 个字符的文字，留空可隐藏。');
+    return value;
+  }
+  if(['label','value','text'].includes(property)){`);
+edit('keyframes.js','if(at<points[0].time)return clone(',
+  "if(at<points[0].time && ['leftText','rightText'].includes(parseKeyframePath(points[0].path).at(-1)))return clone(baseValue);\n  if(at<points[0].time)return clone(");
+edit('studio-features.js','(?:label|value|text)$','(?:label|value|text|leftText|rightText)$');
+edit('studio-features.js','  function resolvedKeyframePath(){',`
+  $('keyframe-property').addEventListener('change',()=>{
+    const property=value('keyframe-property').split('.').at(-1);
+    const field=$('keyframe-value');
+    const side=property==='leftText'||property==='rightText';
+    field.placeholder=side?'留空隐藏此侧':'';
+    if(!side)return;
+    refreshProject();
+    const frame=createProjectRenderState(project,app.getState().time);
+    const option=frame.options.find(item=>item.id===frame.selectedId);
+    if(option)field.value=option[property]??(property==='leftText'?'<'+option.label:'>');
+  });
+  function resolvedKeyframePath(){`);
+
 // Relative fetch() is disallowed under file://. Embed the same resources
 // for the template registry, original soundtrack and MP4 audio muxer.
 const community=Object.fromEntries(fs.readdirSync(path.join(src,'community-templates'))
