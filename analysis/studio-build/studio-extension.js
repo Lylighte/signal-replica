@@ -7,7 +7,7 @@ function legacyProject(data) {
   const options = old.keys.map(key => {
     const c = old.presets[key];
     const option={id:key.toLowerCase(), label:Array.from(c.menuText.trim() || key).slice(0,12).join(''),
-      value:window.SignalSymbols.displayText(c.mainText).replace(/^-$/,'') || '0',sourcePreset:c.sourcePreset};
+      value:window.SignalSymbols.displayText(window.SignalSymbols.fromProject(c.mainText)).replace(/^-$/,'') || '0',sourcePreset:c.sourcePreset};
     if(c.leftText!=='<'+c.menuText)option.leftText=c.leftText;
     if(c.rightText!=='>')option.rightText=c.rightText;
     return option;

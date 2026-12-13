@@ -50,9 +50,10 @@ async function check(){
   const type=v=>{input.value=v;input.dispatchEvent(new w.Event('input'));};
   type('-');assert.equal(input.value,'-');
   type('-7');assert.equal(api.getProject().options[0].value,'-7');
-  type('−００１７');assert.equal(input.value,'-0017');
-  assert.equal(JSON.parse(api.exportSettings()).options[0].value,'-0017');
-  for(const value of ['-','--42','-A1','-12345']){
+  type('-1234');assert.equal(input.value,'-123');
+  type('−０１７');assert.equal(input.value,'-017');
+  assert.equal(JSON.parse(api.exportSettings()).options[0].value,'-017');
+  for(const value of ['-','--42','-A1','-1234','-12345']){
     assert.throws(()=>api.setOptions([{id:'bad',label:'BAD',value}]));
   }
   input.value='A中z7-9Z';input.dispatchEvent(new w.Event('input'));
@@ -113,8 +114,8 @@ async function check(){
   change('preview-fps','500');assert.equal($('preview-fps').value,'165');
   change('preview-fps','30');
   change('preview-frame','99999');assert.equal($('preview-frame').value,'0525');
-  api.seek(184/30);type('-0017');
-  assert.equal(seen.at(-1)[3],'-0017');
+  api.seek(184/30);type('-017');
+  assert.equal(seen.at(-1)[3],'-017');
   type('7878');
   w.SignalCore.SignalRenderer.prototype.render=render;
   api.seek(4);
@@ -122,7 +123,7 @@ async function check(){
   $('keyframe-value').value='300';$('keyframe-add').click();
   assert.equal(api.getProject().timeline.keyframes.length,1,$('advanced-status').textContent);
   $('layer-add').click();assert.equal(api.getProject().layers.length,1,$('advanced-status').textContent);
-  $('batch-variants').value='EX|A7z9\nEZ|-0017';$('batch-add-variants').click();
+  $('batch-variants').value='EX|A7z9\nEZ|-017';$('batch-add-variants').click();
   assert.ok($('batch-list').children.length>=2,$('advanced-status').textContent);
   assert.ok($('template-gallery').children.length);
   const rename=d.querySelector('#option-list .option-row input');
@@ -133,11 +134,15 @@ async function check(){
   assert.ok(audioURL.startsWith('data:audio/wav;base64,'));
   assert.ok(Buffer.from(audioURL.split(',')[1],'base64').equals(
     fs.readFileSync(path.resolve(__dirname,'../../dist/assets/audio.wav'))));
-  type('-0017');
+  type('-017');
   const before=JSON.parse(api.exportSettings()); api.importSettings(JSON.stringify(before));
-  assert.equal(api.getProject().options[0].value,'-0017');
-  assert.equal(d.querySelector('.number-input').value,'-0017');
+  assert.equal(api.getProject().options[0].value,'-017');
+  assert.equal(d.querySelector('.number-input').value,'-017');
   assert.deepEqual(JSON.parse(api.exportSettings()),before);
+  const previous=structuredClone(before);
+  previous.options[0].value='-0017';
+  api.importSettings(JSON.stringify(previous));
+  assert.equal(api.getProject().options[0].value,'-017');
   assert.equal(JSON.parse(w.localStorage.getItem('signal-studio-full-project-v2')).layers.length,1);
   assert.equal($('export-format').options.length,3);
   assert.equal(api.getProject().options[0].rightText,'右侧');
