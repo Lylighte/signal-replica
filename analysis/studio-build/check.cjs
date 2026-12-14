@@ -134,8 +134,18 @@ async function check(){
   assert.equal(entrance.at(-1).scale,1);
   assert.equal(entrance.at(-1).blur,0);
   assert.equal(entrance.at(-1).spread,1);
-  api.seek(64/30);assert.equal(entrance.at(-1).selectedOpacity,design.pressOpacity);
-  api.seek(74/30);assert.equal(entrance.at(-1).selectedOpacity,1);
+  assert.equal(design.pressStart,64/30);
+  for(const fps of [30,60]){
+    change('preview-fps',String(fps));
+    for(let tick=61*fps/30;tick<=77*fps/30;tick++){
+      api.seek(tick/fps);
+      const f=tick*30/fps;
+      const depth=Math.max(0,Math.min(1,(f-64)/3,(76-f)/3));
+      const expected=1-depth*(1-design.pressOpacity);
+      assert.ok(Math.abs(entrance.at(-1).selectedOpacity-expected)<1e-7,'press at '+tick+' / '+fps);
+    }
+  }
+  change('preview-fps','30');
   api.seek(137/30);assert.equal(seen.length,0);
   w.SignalSelection.selection=selection;
   api.seek(138/30);assert.equal(seen.at(-1)[0],74);
@@ -232,6 +242,13 @@ async function check(){
   assert.ok(!$('add-option').disabled);
   assert.equal($('option-count').textContent,'15 / 16');
   console.log('PASS: 16-option add, import, capacity, removal and all four grid aspects.');
+  const saved=JSON.parse(api.exportSettings());
+  for(const [start,expected] of [[61/30,64/30],[1.5,1.5]]){
+    saved.design.pressStart=start;
+    api.importSettings(JSON.stringify(saved));
+    assert.equal(api.getProject().design.pressStart,expected);
+  }
+  console.log('PASS: option press F64–76 at 30/60 fps, old defaults and custom timing.');
   console.log('PASS: F0139, F0463, preview FPS, subframes, stepping, keyframes, per-option side labels and empty overrides survive import.');
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: all upstream IDs, '+fields.length+' settings, '+tabs.length+' advanced tabs, mixed-case input, saved project, legacy import, layer, batch and templates.');

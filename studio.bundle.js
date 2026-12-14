@@ -97,7 +97,7 @@
           "selectDuration": 0.85,
           "expandDuration": 0.75,
           "labelExitDuration": 6.64,
-          "pressStart": 2.033333333333333,
+          "pressStart": 2.1333333333333333,
           "pressDuration": 0.4,
           "pressFade": 0.1,
           "pressOpacity": 0.1,
@@ -13865,7 +13865,7 @@ Mediabunny was loaded twice. This will likely cause Mediabunny not to work corre
   var defaultCustomOptions = resolveOptionSource({ mode: "custom" });
   function loadDesign() {
     try {
-      return validateDesign(JSON.parse(localStorage.getItem(DESIGN_STORAGE_KEY) ?? "{}"));
+      return migratePress(validateDesign(JSON.parse(localStorage.getItem(DESIGN_STORAGE_KEY) ?? "{}")));
     } catch {
       return { ...DEFAULT_DESIGN };
     }
@@ -15033,7 +15033,11 @@ Mediabunny was loaded twice. This will likely cause Mediabunny not to work corre
     }
     savingEnabled = true;
   }
+  function migratePress(design) {
+    return design.pressStart === 61 / 30 ? { ...design, pressStart: DEFAULT_DESIGN.pressStart } : design;
+  }
   function migrateClock(project) {
+    project = { ...project, design: migratePress(project.design) };
     const t = project.timeline;
     const old = { intro: 0.5, select: 59 / 30, roll: 188 / 30, stable: 96 / 30, glitch: 59 / 30, exit: 3.5 };
     if (Math.abs(t.duration - 17.4) < 1e-7 && Object.entries(old).every(([k2, v]) => Math.abs(t.stages[k2] - v) < 1e-7) && !t.keyframes.length && !project.layers.length && project.audio.source === "original") {

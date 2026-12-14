@@ -485,14 +485,16 @@
       const solid=/^#[a-f0-9]{6}$/i.test(c.textColor);
       const rgb=[1,3,5].map(i=>clamp(Math.round((solid?parseInt(c.textColor.slice(i,i+2),16):200)*level),0,255));
       const light=ctx.createRadialGradient(480,360,0,480,360,600);
-      // Keep the caps and outer digits evenly exposed during the hold.
-      // Fade back to the measured falloff as the reels accelerate.
-      const hold=smooth((f-94)/16)*(1-smooth((f-161)/36));
+      // The four captures fall from ~209 at the centre to ~150 at 250px
+      // during the hold. Keep the extra edge light for longer titles only.
+      const longTitle=displayText(c.mainText).length>2;
+      const hold=smooth((f-94)/(longTitle?16:4))*(1-smooth((f-161)/36));
       for(let i=0;i<=24;i++){
         const radius=clamp((i/24)*(.74/Math.max(.01,c.studio?.vignetteKnee??.74)));
         const shutter=smooth((f-255)/125)*(.47*radius**2-.045)*(1-smooth((f-350)/22));
-        const falloff=1-.8*hold*(1-smooth((radius-.51)/.24));
-        const base=lerp(1-1.42*radius**2*falloff+shutter,track(profile,radius*600)/peak,open);
+        const falloff=longTitle ? 1.42*(1-.8*hold*(1-smooth((radius-.51)/.24)))
+          : lerp(1.42,1.65,hold);
+        const base=lerp(1-falloff*radius**2+shutter,track(profile,radius*600)/peak,open);
         const value=clamp(lerp(1,base,(c.vignette??100)/100),.02,1);
         light.addColorStop(i/24,'rgba('+rgb.join(',')+','+value+')');
       }

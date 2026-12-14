@@ -37,7 +37,11 @@ function restoreLocalProject(){
   }catch(error){announce('上次配置未能恢复：'+error.message);}
   savingEnabled=true;
 }
+function migratePress(design){
+  return design.pressStart===61/30 ? {...design,pressStart:DEFAULT_DESIGN.pressStart} : design;
+}
 function migrateClock(project){
+  project={...project,design:migratePress(project.design)};
   const t=project.timeline;
   // Only migrate the previous unedited short clock. Keep custom timing.
   const old={intro:.5,select:59/30,roll:188/30,stable:96/30,glitch:59/30,exit:3.5};
