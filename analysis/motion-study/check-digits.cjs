@@ -28,6 +28,27 @@ function trace(mainText,frame=120,patch={}) {
   renderer.render(frame,{...defaults('AT'),leftText:'',rightText:'',mainText,...patch});
   return strokes.filter(s=>Math.abs(s.y-360)<120).sort((a,b)=>a.x-b.x);
 }
+// Trace the actual outline as well as the reel box. The IN capture holds
+// the foot of the 7 at y=495, from x=520.6 to 628.7, after the kick.
+{
+  const reel=trace('17',129,{sourcePreset:'IN'})[1], points=[];
+  let x=0,y=0,sy=1;
+  const point=(u,v)=>points.push([x+u,y+sy*v]);
+  const mask={save:noop,restore:noop,beginPath:noop,closePath:noop,fill:noop,drawImage:noop,
+    translate(dx,dy){x+=dx;y+=dy;},scale(_,s){sy*=s;},moveTo:point,lineTo:point};
+  global.document={createElement:()=>({getContext:()=>mask})};
+  const {canvas}=SignalRenderer.prototype.glyph.call({
+    type:defaults('IN'),glyphs:new Map(),glowRadius:0,work:{measureText:()=>({})}
+  },'7');
+  delete global.document;
+  const outline=points.map(([u,v])=>[reel.x+u-canvas.width/2,reel.y+v-canvas.height/2]);
+  const bottom=Math.max(...outline.map(p=>p[1]));
+  const foot=outline.filter(p=>p[1]===bottom).map(p=>p[0]).sort((a,b)=>a-b);
+  assert.ok(Math.abs(bottom-495)<.25,'7 bottom at IN F129: '+bottom);
+  assert.equal(foot.length,2);
+  assert.ok(Math.abs(foot[0]-520.6)<.25 && Math.abs(foot[1]-628.7)<.25);
+  assert.equal(Math.min(...outline.map(p=>p[1])),reel.y-reel.height/2);
+}
 for(const input of ['125469','67890','17','71','47','8888','1047','7777','1111','0123','0']){
   const c=decode({version:2,keys:['AT'],presets:{AT:{mainText:input}}});
   assert.equal(c.presets.AT.mainText,input);
