@@ -34,8 +34,10 @@ for(const input of ['125469','67890','17','71','47','8888','1047','7777','1111',
   for(const frame of [110,119,120,132,157,161]) {
     const digits=trace(input,frame);
     assert.equal(digits.map(d=>d.text).join(''),input.slice(0,4));
-    for(const d of digits){
-      assert.ok(Math.abs(d.y-360)<1e-6);
+    const baseline=trace('8'.repeat(digits.length),frame);
+    for(const [i,d] of digits.entries()){
+      assert.ok(Math.abs(d.y-baseline[i].y)<1e-6);
+      if(frame===110)assert.equal(d.y,360);
       assert.ok(Math.abs(d.height-digits[0].height)<1e-6);
       assert.ok(Math.abs(d.sx-digits[0].sx)<1e-6);
     }
@@ -49,6 +51,34 @@ for(const input of ['125469','67890','17','71','47','8888','1047','7777','1111',
     }
   }
 }
+// The two reels jump together, then only the tens reel drifts back down.
+// F129 here is F193 at 30 fps (F386 at 60 fps) in the full Studio timeline.
+for(const [sourcePreset,value] of Object.entries({EZ:'10',HD:'14',IN:'17',AT:'18'})){
+  const studio={settleWindow:.1,settleStagger:0,finalWidth:.6};
+  const centres=f=>trace(value,f,{sourcePreset,studio}).map(s=>s.y);
+  for(const [f,left,right] of [[118,359,362],[119,354,356],[129,356.73,356],[133,358,356],[153,362,356]]){
+    const [a,b]=centres(f);
+    assert.ok(Math.abs(a-left)<.01 && Math.abs(b-right)<.01,sourcePreset+' at F'+f);
+  }
+  const before=centres(129),between=centres(129.5),after=centres(130);
+  assert.ok(before[0]<between[0] && between[0]<after[0]);
+  assert.equal(between[1],356);
+  assert.deepEqual(centres(129),before);
+}
+for(const text of ['1','7','A','z','-1','-a','-17','A1','aB','123','-Az7','7777','HD17']){
+  const centres=f=>trace(text,f,{trail:0}).filter(d=>d.text!=='−').map(d=>d.y);
+  const before=centres(118),kick=centres(119),after=centres(153);
+  assert.equal(kick.length,text.replace(/^-/,'').length);
+  for(const [i,y] of kick.entries()){
+    const t=i/Math.max(1,kick.length-1);
+    assert.ok(before[i]-y>=5-1e-6,text+' missed the kick');
+    assert.ok(Math.abs(y-(354+2*t))<1e-6,text+' kick position');
+    assert.ok(Math.abs(after[i]-(362-6*t))<1e-6,text+' return position');
+  }
+  const last=centres(163.5),rolling=centres(164);
+  assert.ok(last.every((y,i)=>Math.abs(rolling[i]-y)<2),text+' jumped at handoff');
+}
+console.log('PASS: 1–4 reel kick, independent return, subframe seeking and roll handoff.');
 assert.equal(displayText('你好2026'),'2026');
 assert.equal(displayText('中文𠮷78'),'78');
 assert.equal(displayText('−０１７'),'-017');
@@ -126,5 +156,5 @@ const wide=trace('7878');
 const span=wide[3].x+wide[3].ink/2-wide[0].x+wide[0].ink/2;
 assert.ok(span>635&&span<665,'four digits should use about two thirds of the panel');
 assert.equal(trace('A1b2',120,{rollText:'中文,1234'}).map(d=>d.text).join(''),'A1b2');
-console.log('PASS: 4-character titles, retained legacy data, common Y, proportional 1, 7, clearance and exposure.');
+console.log('PASS: 4-character titles, retained legacy data, consistent glyph alignment, proportional 1, 7, clearance and exposure.');
 

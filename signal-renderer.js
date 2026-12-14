@@ -123,19 +123,27 @@
   }
 
   function entry(f,count,design) {
-    // Preserve the stagger on arrival, then lock the resting digits to
-    // the same centre before the two independent reels start moving.
+    // Rejoin the recorded F118→119 kick on the film clock. A single
+    // glyph follows the returning left reel; inner places interpolate.
+    const rejoin=smooth((f-110)/8);
+    const leftY=track(ENTRY,f,1), rightY=track(ENTRY,f,2);
+    // At F164 the rightmost reel uses the units clock, all others the tens clock.
+    const handoff=smooth((f-153)/11);
     return Array.from({length:count},(_,place) => {
       const u=place/Math.max(1,count-1);
       const delay=(count-1-place)*(design?.settleStagger??0)*30;
       const sampleFrame=f-delay*smooth((f-74)/24);
       const settled=smooth((sampleFrame-98)/Math.max(1,(design?.settleWindow??.1)*120));
+      const arrival=lerp(track(ENTRY,sampleFrame,2),track(ENTRY,sampleFrame,1),u);
+      const aligned=lerp(arrival,360,settled);
+      const holdY=lerp(rightY,leftY,count===1?1:u);
+      const returnY=lerp(holdY,place===0?rightY:leftY,handoff);
       return {
-      x:lerp(track(ENTRY,f,5),track(ENTRY,f,4),u),
-      y:lerp(lerp(track(ENTRY,sampleFrame,2),track(ENTRY,sampleFrame,1),u),360,settled),
-      widthScale:track(ENTRY,f,3), heightScale:track(ENTRY,f,3),
-      pitch:track(ENTRY,f,6), alpha:1, offset:0,
-      blur:track([[74,28],[77,20],[82,12],[89,6],[95,2],[102,0]],f)*lerp(1,.55,u)
+        x:lerp(track(ENTRY,f,5),track(ENTRY,f,4),u),
+        y:lerp(aligned,returnY,rejoin),
+        widthScale:track(ENTRY,f,3), heightScale:track(ENTRY,f,3),
+        pitch:track(ENTRY,f,6), alpha:1, offset:0,
+        blur:track([[74,28],[77,20],[82,12],[89,6],[95,2],[102,0]],f)*lerp(1,.55,u)
       };
     });
   }
