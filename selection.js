@@ -147,8 +147,11 @@
     ink.font = '300 128px ReferenceSaira, Saira, "Microsoft YaHei", sans-serif';
     const bounds = ink.measureText(char);
     const mid = (bounds.actualBoundingBoxRight - bounds.actualBoundingBoxLeft) / 2;
-    ink.translate(96, 96 + 4 * 10.4);
-    ink.scale(bracket ? 1.22 : 1.04, bracket ? 1.11 : 1);
+    // The reference has shorter capitals but taller, wider angle brackets.
+    // Scale about the mask centre so the baseline offset follows the ink.
+    const heightRatio = bracket ? 1.10 : .96;
+    ink.translate(96, 96 + 4 * 10.4 * heightRatio);
+    ink.scale(bracket ? 1.32 : 1.04, (bracket ? 1.11 : 1) * heightRatio);
     ink.fillStyle = ink.strokeStyle = '#fff';
     ink.lineJoin = 'round';
     ink.lineWidth = 5.6;
@@ -252,7 +255,7 @@
     const press=entrance ? 1-entrance.selectedOpacity :
       clamp(Math.min(sourceFrame-61,73-sourceFrame)/3)*(c.pressDepth??100)/100;
     const zoom=(c.introSize??100)/100*(entrance?.scale??1);
-    const haloY = zoom * (c.haloHeight ?? 100) / 100 * (d ? Math.max(.2,d.labelGlowRadius/28) : 1);
+    const haloY = .88 * zoom * (c.haloHeight ?? 100) / 100 * (d ? Math.max(.2,d.labelGlowRadius/28) : 1);
     const glow=d ? c.labelGlow : c.glow/60;
     const blur=(entrance?.blur ?? 0)*4/3;
     const defocus=blur>0 && 'filter' in output;
