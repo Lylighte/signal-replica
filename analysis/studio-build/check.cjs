@@ -81,6 +81,37 @@ async function check(){
   w.SignalSelection.selection=(...args)=>{entrance.push(args[4].entrance);return selection(...args);};
   api.seek(0);assert.equal(seen.length,0);
   const design=api.getProject().design;
+  // Capture glyph centres only. F202 at 60 fps maps to selection frame 37.
+  function glyphs(options,active,frame){
+    const draws=[];
+    const output={save:noop,restore:noop,fillRect:noop,drawImage(image,x,y,width,height){
+      if(height===48)draws.push({image,x:x+width/2});
+    }};
+    selection(output,frame/30,options,active,{studio:design,labelGlow:1},false);
+    return draws;
+  }
+  const hd=glyphs([{id:0,label:'HD'}],0,0)[1].image;
+  for(let count=2;count<=16;count++){
+    const cases=count===4?[[1,1]]:[[0,1],[count-1,-1]];
+    if(count>4)cases.push([1,1],[Math.floor(count/2),-1]);
+    for(const [active,direction] of cases){
+      const options=Array.from({length:count},(_,id)=>({id,label:id===active?'HD':'IN'}));
+      const separation=frame=>{
+        const row=glyphs(options,active,frame);
+        const h=row.findIndex(g=>g.image===hd);
+        const i=h-1+direction*4;
+        return row[i+3].x-row[i].x;
+      };
+      const initial=separation(15);
+      for(const [frame,extra] of [[30,31.8],[34,94.1],[37,162.3]]){
+        assert.ok(Math.abs(separation(frame)-initial-extra)<1e-6,
+          'exit spread at frame '+frame+', count '+count+', direction '+direction);
+      }
+      // Halos keep off-canvas draws alive past the 24px ink radius.
+      assert.equal(glyphs(options,active,49).filter(g=>g.x>-24 && g.x<984).length,4);
+    }
+  }
+  console.log('PASS: calibrated character spread and full exit for 2–16 options.');
   assert.equal(entrance.at(-1).scale,design.introSize);
   assert.equal(entrance.at(-1).spread,design.introSpread);
   assert.equal(entrance.at(-1).blur,design.introBlur);
