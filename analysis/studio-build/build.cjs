@@ -143,6 +143,10 @@ edit('config.js','return { id: option.id, label, value };',[
 ].join('\n'));
 // Use the full WAV duration and the upstream project clock.
 edit('config.js','stillTime: at(4.5)','stillTime: at(4)');
+// F0 in each reference clip is still fully lit. The press starts there.
+edit('default-settings.js','"pressStart": 2.033333333333333','"pressStart": '+64/30);
+edit(studio,"return validateDesign(JSON.parse(localStorage.getItem(DESIGN_STORAGE_KEY)??'{}'));",
+  "return migratePress(validateDesign(JSON.parse(localStorage.getItem(DESIGN_STORAGE_KEY)??'{}')));");
 // Use the original studio layout, option transforms, layer compositor and beat effects.
 const engine='engine.js';
 function replaceBlock(file,begin,end,body){

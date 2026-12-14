@@ -253,7 +253,7 @@
       : rowExit(frame, progress, drift);
     const spread = sample(open, frame - 58);
     const press=entrance ? 1-entrance.selectedOpacity :
-      clamp(Math.min(sourceFrame-61,73-sourceFrame)/3)*(c.pressDepth??100)/100;
+      clamp(Math.min(sourceFrame,12-sourceFrame)/3)*(c.pressDepth??100)/100;
     const zoom=(c.introSize??100)/100*(entrance?.scale??1);
     const haloY = .88 * zoom * (c.haloHeight ?? 100) / 100 * (d ? Math.max(.2,d.labelGlowRadius/28) : 1);
     const glow=d ? c.labelGlow : c.glow/60;

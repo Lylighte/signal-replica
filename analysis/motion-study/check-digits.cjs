@@ -138,6 +138,20 @@ assert.ok(ones[0]>ones[1] && ones[1]>ones[2]);
 assert.ok(trace('1234',120,{numberGap:140})[0].ink<ones[2]);
 assert.ok(stops[10][1]>.94,'resting digits should remain bright at 250px radius');
 assert.ok(stops.at(-1)[1]<.05,'corners still vignetted');
+// Compare relative luminance so the user's brightness control stays independent.
+for(const value of ['1','10','14','17','18']){
+  for(const f of [105,120,153,161]){
+    trace(value,f);
+    assert.equal(stops[0][1],1);
+    assert.ok(Math.abs(stops[10][1]-150/209)<.01,value+' edge exposure at F'+f);
+  }
+}
+trace('10',120,{vignette:0});
+assert.ok(stops.every(([,alpha])=>alpha===1));
+trace('10',197);
+const rolling=stops.map(([,alpha])=>alpha);
+trace('1234',197);
+assert.deepEqual(stops.map(([,alpha])=>alpha),rolling);
 assert.deepEqual(trace('7777',102).map(d=>d.y),trace('4444',102).map(d=>d.y));
 // Disable shutter sub-sampling to count reel centres rather than blur taps.
 assert.equal(new Set(trace('1234',90,{trail:0}).map(d=>d.y)).size,4);
