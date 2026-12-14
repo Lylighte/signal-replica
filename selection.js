@@ -89,6 +89,23 @@
     return mix(offsets[i], offsets[i + 1], u - i);
   }
 
+  // Use the measured HD → IN separation relative to HD's moving centre.
+  // Mirror the glyph order as well as the direction on the left. Each
+  // additional neighbour needs room for the preceding label to open up.
+  function rowExit(frame, progress, drift) {
+    const track = exits[1][2];
+    const lastFrame = track[0] + track.length - 2;
+    const speed = track.at(-1) - track.at(-2);
+    const travel = Math.max(0, frame - lastFrame) * speed - (480 - starts[1]) * progress;
+    const offset = fraction => exitOffset(2, 1, frame, fraction, 0);
+    const width = offset(1) - offset(0);
+    return (delta, fraction) => {
+      const distance = travel + offset(delta < 0 ? 1 - fraction : fraction)
+        + (Math.abs(delta) - 1) * width;
+      return drift + Math.sign(delta) * distance;
+    };
+  }
+
   const cache = new Map();
   const make = (width, height) => {
     const canvas = document.createElement('canvas');
@@ -228,6 +245,9 @@
       ? sample(early, frame - 15) / 205
       : sample(center, frame - 15) / 204.5;
     const drift = (480 - xs[active]) * progress;
+    const exit = count === 4
+      ? (delta, fraction) => exitOffset(active + delta, active, frame, fraction, drift)
+      : rowExit(frame, progress, drift);
     const spread = sample(open, frame - 58);
     const press=entrance ? 1-entrance.selectedOpacity :
       clamp(Math.min(sourceFrame-61,73-sourceFrame)/3)*(c.pressDepth??100)/100;
@@ -252,20 +272,14 @@
       const opacity=entrance ? entrance.alpha*(1-dim) : 1;
       // Separated letters lose their neighbours' glow. Compensate as
       // tracking grows, without brightening whole words in transit.
-      const tracking = chosen || count !== 4 ? 0 :
-        exitOffset(index, active, frame, 1, drift) - exitOffset(index, active, frame, 0, drift);
+      const delta = index - active;
+      const tracking = chosen ? 0 : exit(delta, 1) - exit(delta, 0);
       const spacing = clamp(tracking / 130);
       letters.forEach(({core, halo}, j) => {
         const fraction = j / (letters.length - 1);
         const isolation = chosen && j === letters.length - 1 ? clamp(spread / 60) : spacing;
-        let shift;
-        if (chosen) shift = drift + (j === letters.length - 1 ? spread : -spread);
-        else if (count === 4) shift = exitOffset(index, active, frame, fraction, drift);
-        else {
-          const u = clamp((frame - 26 + Math.abs(index - active) * 1.75) / 23);
-          const ease = u < .5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2;
-          shift = drift * (1 - ease) + (Math.sign(index - active) * 1120 + (fraction - .5) * 185) * ease;
-        }
+        let shift = chosen ? drift + (j === letters.length - 1 ? spread : -spread)
+          : exit(delta, fraction);
         if(!chosen && d){
           const u=clamp((frame-24)/Math.max(1,d.exitExpandDuration*30));
           shift+=(fraction-.5)*(d.exitLetterSpread*u-30*clamp((frame-24)/12))*3;
