@@ -2,7 +2,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const {createCanvas,GlobalFonts}=require(require.resolve('@napi-rs/canvas',{paths:[process.cwd(),require('node:path').join(require('node:os').homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node')]}));
 for(const weight of ['Light','ExtraBold'])GlobalFonts.registerFromPath('assets/Saira-'+weight+'.ttf','Saira');
 global.document={createElement:()=>createCanvas(1,1)};global.window={};
-for(const file of ['selection.js','motion-data.js','signal-renderer.js','reference-effects.js']){
+for(const file of ['reel-symbols.js','selection.js','motion-data.js','signal-renderer.js','reference-effects.js']){
  vm.runInThisContext(fs.readFileSync(file,'utf8'),{filename:file});
 }
 const out=createCanvas(960,720),ctx=out.getContext('2d'),renderer=new window.SignalCore.SignalRenderer(out);

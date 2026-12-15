@@ -44,3 +44,19 @@ for (const [sourcePreset,mainText] of Object.entries({EZ:'10',HD:'14',IN:'17',AT
   }
 }
 console.log('Shutter integration checks passed. AT F399',sample);
+// Measure the exposed seams at the actual gap positions after the shutter.
+delete renderer.flushShutter;
+for(const [columns,gap] of [[5,229],[4,190]]){
+  const getMask=()=>{
+    renderer.density.fill(0);
+    renderer.drawReels(434,{...config,finalColumns:columns,finalGap:gap});
+    return renderer.density.slice();
+  };
+  const mask=getMask();
+  const at=x=>mask[180*480+Math.floor(x/2)];
+  for(const direction of [-1,1]){
+    const x=480+direction*gap*(columns-2)/2;
+    assert.ok(at(x)<at(x-direction*gap/2)*.9,'outer seam at '+x);
+  }
+  assert.deepEqual(getMask(),mask);
+}

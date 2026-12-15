@@ -50,6 +50,7 @@ function sample(value) {
     restore(){[this.globalAlpha,this.globalCompositeOperation]=stack.pop();},
     blend(source){
       if(this.globalCompositeOperation==='difference')source=Math.abs(this.value-source);
+      if(this.globalCompositeOperation==='darken')source=Math.min(this.value,source);
       this.value+=this.globalAlpha*(source-this.value);
     },
     fillRect(){this.blend(this.fillStyle==='#fff'?255:this.fillStyle==='#000'?0:Number(this.fillStyle.match(/\d+/)[0]));},
@@ -71,6 +72,19 @@ for(const time of [75/30,2.51,2.53]) {
   assert.equal(intensity(time,0,{flashBrightness:180}),180);
   assert.equal(intensity(time,0,{inversion:50}),108);
 }
+for(const frame of [418,434]) {
+  assert.equal(intensity(frame/30,216),0);
+  assert.equal(intensity(frame/30,240),0);
+  assert.equal(intensity(frame/30,30,{flashBrightness:180}),150);
+  assert.equal(intensity(frame/30,216,{inversion:0}),216);
+}
+for(const frame of [436,437,438,439])assert.equal(intensity(frame/30,216),48);
+const {tailTexture}=window.ReferenceEffects;
+assert.equal(tailTexture(434,{}),0);
+assert.equal(tailTexture(434,{inversion:0}),1);
+assert.equal(tailTexture(432,{tear:0}),1);
+assert.ok(tailTexture(432,{})<.1);
+assert.equal(tailTexture(435,{}),1);
 for(const frame of [74,76]) {
   assert.equal(intensity(frame/30,1),1);
   assert.equal(intensity(frame/30,1,{flash:65}),108);

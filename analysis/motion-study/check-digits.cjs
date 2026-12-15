@@ -18,7 +18,8 @@ const ctx={save:noop,restore:noop,clearRect:noop,fillRect:noop,
     const sx=w/sprite.width,sy=h/sprite.height;
     strokes.push({text:sprite.text,x:x+w/2,y:y+h/2,sx,sy,ink:sprite.inkW*sx,height:sprite.inkH*sy,alpha:this.globalAlpha});
   }};
-Object.assign(renderer,{ctx,work:ctx,frame:{},setDesign:noop,
+Object.assign(renderer,{ctx,work:ctx,frame:{},setDesign:noop,spacing:2,
+  sweep:{getContext:()=>({putImageData:noop})},sweepPixels:{data:new Uint8ClampedArray(720*4)},
   glyph(text){
     const inkW=text==='−'?144:widths[+text]??300,inkH=text==='−'?52:299;
     return {inkW,inkH,canvas:{text,inkW,inkH,width:inkW+116,height:inkH+116}};
@@ -191,5 +192,22 @@ const wide=trace('7878');
 const span=wide[3].x+wide[3].ink/2-wide[0].x+wide[0].ink/2;
 assert.ok(span>635&&span<665,'four digits should use about two thirds of the panel');
 assert.equal(trace('A1b2',120,{rollText:'中文,1234'}).map(d=>d.text).join(''),'A1b2');
+// Count the cycles on the 720-row scan strip without rasterizing a frame.
+function cycles(frame,spacing){
+  renderer.spacing=spacing;
+  renderer.drawSweep(frame,.04);
+  const values=renderer.sweepPixels.data;
+  let count=0;
+  for(let i=7;i<values.length;i+=4)if(values[i-4]<=10 && values[i]>10)count++;
+  return count;
+}
+for(const [frame,expected] of [[350,339],[399,324],[454,317]]){
+  assert.ok(Math.abs(cycles(frame,2)-expected)<=1);
+  assert.ok(Math.abs(cycles(frame,4)-expected/2)<=1);
+}
+trace('17',455);
+assert.ok(stops[5][1]<.1 && stops.at(-1)[1]>.5);
+trace('17',457);
+assert.equal(stops.length,0);
 console.log('PASS: 4-character titles, retained legacy data, consistent glyph alignment, proportional 1, 7, clearance and exposure.');
 
