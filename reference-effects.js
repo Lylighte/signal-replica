@@ -105,12 +105,20 @@
   // A full negative has its own exposure. The grey flash on either side
   // can be disabled without removing the dark-on-light image at F075.
   function negativeFrame(ctx, frame, c) {
-    const opacity = clamp((c.inversion ?? 100) / 100) * (frame >= 436 ? .79 : 1);
+    const opacity = clamp((c.inversion ?? 100) / 100) * (frame >= 436 ? .78 : 1);
     if (!opacity) return;
     const white = c.flashBrightness ?? 216;
     copy(ctx);
-    fill(work, '#fff', 1, 'difference');
-    fill(work, '#000', 1 - white / 255);
+    if (frame >= 417) {
+      // The exposed reels peak at the flash white, not at 255. Subtract
+      // from that white so F434 reaches black without folding highlights.
+      const ceiling = 'rgb('+white+','+white+','+white+')';
+      fill(work, ceiling, 1, 'darken');
+      fill(work, ceiling, 1, 'difference');
+    } else {
+      fill(work, '#fff', 1, 'difference');
+      fill(work, '#000', 1 - white / 255);
+    }
     ctx.save();
     ctx.globalAlpha = opacity;
     ctx.drawImage(work.canvas, 0, 0, W, H, 0, 0, W, H);
@@ -290,6 +298,16 @@
   }
 
   const cutKey = frame => frame>=421 && frame<=433 ? frame-343 : frame;
+  // Negative passes lose the fine scan texture. The cuts retain part of
+  // it as the live and held reels are mixed before channel separation.
+  function tailTexture(frame,c) {
+    if (inversions.has(frame)) return 1-clamp((c.inversion??100)/100);
+    const key=cutKey(frame);
+    if (!cuts[key]) return 1;
+    const retained=key===89 || key===90 ? .05 : cuts[key][1] ? .24 : .5;
+    const tear=c.tear==null ? (c.flash??65)/65 : c.tear/100;
+    return 1-(1-retained)*clamp(tear);
+  }
   function apply(ctx, time, c, renderer) {
     const frame = Math.floor(time*30+1e-6);
     if (frame<74 || (frame>94 && frame<140) || (frame>170 && frame<417) || frame>451) return;
@@ -313,5 +331,5 @@
       pulse(ctx,frame,glitch,grain);
     }
   }
-  window.ReferenceEffects = {apply, isNegative: f => inversions.has(f), isCut: f => !!cuts[cutKey(f)]};
+  window.ReferenceEffects = {apply, tailTexture, isNegative: f => inversions.has(f), isCut: f => !!cuts[cutKey(f)]};
 })();

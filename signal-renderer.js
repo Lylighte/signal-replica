@@ -64,18 +64,31 @@
 
   // Peak light at increasing radii from the optical centre, measured
   // between the negative flashes. Only attenuates light from moving ink.
-  const RADII = [0,100,200,300,400,500,550,580,600];
+  const RADII = [0,100,200,300,400,450,500,550,575,600];
   const APERTURE = [
-    [350,211,203,177,139, 94, 45, 20,  6,  0],
-    [370,211,201,181,147,100, 56, 30, 14,  3],
-    [380,211,204,187,155,110, 60, 34, 17,  6],
-    [399,213,212,198,170,126, 72, 42, 25, 12],
-    [415,215,215,210,192,150, 90, 56, 35, 20],
-    [420,216,215,214,200,163,102, 63, 39, 23],
-    [428,217,217,216,214,187,132, 91, 63, 41],
-    [435,216,216,216,216,215,183,130, 86, 52],
-    [446,217,217,217,217,217,215,192,145, 99],
-    [454,205,205,205,205,205,205,195,162,115]
+    [350,211,203,177,139, 94, 70, 45, 20,  9,  0],
+    [370,211,201,181,147,100, 80, 56, 29, 14,  1],
+    [380,211,204,187,155,110, 84, 56, 28, 14,  2],
+    [399,213,212,198,170,123, 91, 63, 35, 20,  7],
+    [415,215,215,210,192,150,117, 84, 46, 27, 12],
+    [420,216,215,214,200,163,133, 95, 54, 33, 16],
+    [428,217,217,216,214,187,161,128, 78, 52, 27],
+    [434,216,216,216,216,211,196,162,106, 69, 34],
+    [436,216,216,216,216,215,207,181,122, 82, 43],
+    [440,217,217,217,217,216,212,198,149,105, 60],
+    [446,217,217,217,217,217,217,213,173,124, 76],
+    [451,217,217,217,217,217,217,213,186,145, 88],
+    [452,205,205,205,205,205,205,202,183,141, 90],
+    [454,205,205,205,205,205,205,202,186,147, 94]
+  ];
+
+  // As the shutter opens, the scan pattern expands about the screen centre.
+  // Frame, cycles across 720 rows, relative modulation of the lit reels.
+  const SCAN_SWEEP = [
+    [350,339.25,.011],[360,335.30,.013],[370,331.74,.017],
+    [380,328.64,.019],[390,325.94,.022],[399,323.89,.026],
+    [408,322.24,.031],[416,320.96,.032],[425,319.76,.034],
+    [435,318.70,.039],[440,318.27,.042],[446,317.87,.039],[454,317.45,.042]
   ];
 
   // Optical corrections at the large title size. These outlines preserve
@@ -175,6 +188,9 @@
       this.glyphs=new Map();
       this.labels=new Map();
       this.scan=makeCanvas(W,H);
+      this.grainLayer=makeCanvas(W,H);
+      this.sweep=makeCanvas(1,H);
+      this.sweepPixels=this.sweep.getContext('2d').createImageData(1,H);
     }
     setDesign(c) {
       const glowRadius=c.glowRadius??17;
@@ -198,12 +214,23 @@
           noise.data[i]=(seed>>>24)*this.grain/1275;
         }
         scan.putImageData(noise,0,0);
+        this.grainLayer.getContext('2d').putImageData(noise,0,0);
         // The source has fine interlaced lines and a lower-frequency beat.
         for(let y=0;y<H;y++) {
           const alpha=clamp((.041+.012*Math.cos(.409*y)+.013*Math.cos(.713*y))*(y%spacing===spacing-1 ? 1 : .02)*lines/25);
           scan.fillStyle='rgba(0,0,0,'+alpha+')';scan.fillRect(0,y,W,1);
         }
       }
+    }
+    drawSweep(f,depth) {
+      const phase=lerp(-2.73,-2.85,smooth((f-350)/100));
+      const rate=2*Math.PI*track(SCAN_SWEEP,f)/H*2/this.spacing;
+      const pixels=this.sweepPixels;
+      for(let y=0;y<H;y++){
+        pixels.data[4*y+3]=255*depth*(1-Math.cos((y-H/2)*rate+phase));
+      }
+      this.sweep.getContext('2d').putImageData(pixels,0,0);
+      this.ctx.drawImage(this.sweep,0,0,W,H);
     }
     glyph(value,label=false) {
       const pool=label?this.labels:this.glyphs;
@@ -313,9 +340,24 @@
         d[i]=255*p*(1+strength*(1-p)*(1.24-p));
       }
     }
-    flushShutter(f,trail) {
+    flushShutter(f,trail,seams) {
       this.developShutter(f,trail);
       const data=this.pixels.data,d=this.density;
+      // Saturation fills the inner gaps first. Preserve the last two
+      // outer seams in the light mask, following the actual column centres.
+      if(seams){
+        const depth=track([[420,0],[428,.09],[434,.17],[440,.07],[454,.04]],f)*clamp(trail/70);
+        for(const x of seams){
+          const left=Math.max(0,Math.floor(x/2)-16),right=Math.min(W/2,Math.ceil(x/2)+16);
+          for(let col=left;col<right;col++){
+            const loss=depth*smooth(1-Math.abs(col*2+1-x)/32);
+            for(let i=col,y=1;i<d.length;i+=W/2,y+=2){
+              const edge=(y-H/2)/(H/2);
+              d[i]*=1-loss*(1+.55*edge**4);
+            }
+          }
+        }
+      }
       for(let i=0;i<d.length;i++)data[4*i+3]=d[i];
       this.blurCtx.putImageData(this.pixels,0,0);
       this.work.drawImage(this.shutter,0,0,W,H);
@@ -338,7 +380,7 @@
       const width=(c.numberWidth??100)/100;
       const fit=compact ? Math.min(size*width,cell*.98/DIGIT_WIDTH*width) : size*width;
       const opening=1+.85*smooth((f-344)/50);
-      const exposure=track([[320,0],[350,.39],[370,.82],[390,1],[412,1.14],
+      const exposure=track([[320,0],[350,.39],[360,.54],[370,.80],[390,.98],[412,1.14],
         [421,1.42],[429,2.1],[440,3.2],[454,3.9]],f);
       const ctx=this.work;
       let blurred=false;
@@ -372,6 +414,8 @@
         }
       }
       const visibleColumns=Math.min(columns.length,Math.max(count,maxColumns));
+      const seams=f>420 && visibleColumns>=4 ? [] : null;
+      let previousX;
       for(let i=0;i<visibleColumns;i++) {
         const column=columns[i];
         if(!column || column.alpha<=0)continue;
@@ -387,6 +431,8 @@
         const endX=480+((maxColumns-1)/2-i)*(c.finalGap??229);
         const x=standard ? column.x+(column.x-480)*(gap-1)*(1-shift)-shift*finalShift :
           lerp(startX,endX,c.studio?shift:0);
+        if(seams && previousX!=null && (i===1 || i===visibleColumns-1))seams.push((previousX+x)/2);
+        previousX=x;
         // Reveal added reels only as the moving sign clears their space.
         const reveal=i>=count && signRight>0
           ? smooth((480+(x-480)*bodyScale+bodyShift-signRight)/Math.max(1,cell*bodyScale)) : 1;
@@ -432,7 +478,7 @@
         }
       }
       ctx.restore();
-      if(blurred)this.flushShutter(f,c.trail);
+      if(blurred)this.flushShutter(f,c.trail,seams);
     }
     drawLabels(f,c) {
       const exit=labelExit(f,c);
@@ -468,8 +514,11 @@
       if(f>=455) {
         if(f<457 && c.flash>0) {
           const rim=out.createRadialGradient(480,360,504,480,360,604);
-          rim.addColorStop(0,'rgba(255,255,255,0)');
-          rim.addColorStop(1,'rgba(255,255,255,'+(f===455?.54:.3)*c.flash/65+')');
+          // Both frames keep the very corners lit as the centre blacks out.
+          const intensity=lerp(.57,.55,clamp(f-455))*c.flash/65;
+          for(let i=0;i<=10;i++){
+            rim.addColorStop(i/10,'rgba(255,255,255,'+intensity*(i/10)**2.75+')');
+          }
           out.fillStyle=rim;out.fillRect(0,0,W,H);
         }
         return;
@@ -483,7 +532,14 @@
       const open=smooth((f-340)/20);
       const profile=RADII.map((r,i)=>[r,track(APERTURE,f,i+1)]);
       const peak=profile[0][1];
-      const level=lerp(1.08,peak/194,open)*(c.brightness??100)/100;
+      const sweep=f>=350 && f<455;
+      const lines=sweep ? clamp((c.scan??0)/25,0,4) : 0;
+      const texture=sweep ? (window.ReferenceEffects?.tailTexture?.(Math.floor(f+1e-6),c)??1) : 1;
+      const depth=lines ? lines*texture*track(SCAN_SWEEP,f,2) : 0;
+      // A unipolar black overlay needs headroom to keep the same mean
+      // exposure as the static scan lines (2.1% loss at default strength).
+      const compensation=sweep ? (1-.021*lines)/(1-depth) : 1;
+      const level=lerp(1.08,peak/194,open)*(c.brightness??100)/100*compensation;
       const solid=/^#[a-f0-9]{6}$/i.test(c.textColor);
       const rgb=[1,3,5].map(i=>clamp(Math.round((solid?parseInt(c.textColor.slice(i,i+2),16):200)*level),0,255));
       const light=ctx.createRadialGradient(480,360,0,480,360,600);
@@ -517,7 +573,14 @@
         ctx.fillRect(0,0,W,H);ctx.restore();
         out.drawImage(this.frame,0,0);
       }
-      if(c.grain || c.scan)out.drawImage(this.scan,0,0);
+      if(sweep){
+        if(c.grain && texture>0){
+          out.save();out.globalAlpha=texture*lerp(1,.2,smooth((f-350)/65));
+          out.drawImage(this.grainLayer,0,0);
+          out.restore();
+        }
+        if(depth>0)this.drawSweep(f,depth);
+      }else if(c.grain || c.scan)out.drawImage(this.scan,0,0);
     }
   }
   window.SignalCore={SignalRenderer, displayText, MAX_CHARS};
