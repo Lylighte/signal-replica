@@ -1,7 +1,7 @@
 import {SignalRenderer} from './signal-renderer.js';
 import {selection} from './selection.js';
 import {defaults} from './signal-settings.js';
-import {hasCustomGlow,useReferenceScanlines} from './themes.js';
+import {hasCustomGlow,useReferenceScanlines,whiteAlpha} from './themes.js';
 import * as effects from './reference-effects.js';
 /* Bridge the calibrated 960 x 720 animation to the Studio layout and
  * timeline. The same panel callback is used by preview and every export. */
@@ -18,6 +18,10 @@ function settings(owner,option) {
   const d=owner.design, {theme={},fonts={}}=owner.sceneStyle;
   const text=optionText(option);
   const n=defaults(text.sourcePreset);
+  const originalInk=!theme.numberColor || theme.numberColor==='#ffffff' || whiteAlpha(theme.numberColor)===1;
+  const glowAlpha=originalInk && (!theme.textColor || theme.textColor==='#e0e0e0')
+    ? whiteAlpha(theme.glowColor) : null;
+  const glowGain=glowAlpha==null?1:glowAlpha/.85;
   // Preserve original measurements at the Studio defaults. Changing
   // editor units scales the measured trajectories rather than resetting them.
   return {...n,...text,
@@ -26,12 +30,12 @@ function settings(owner,option) {
     numberGap:clamp(d.numberGap*225/260,12,900),
     rowPitch:clamp(d.rowPitch*520/300,100,3000),
     numberWeight:d.numberWeight,labelWeight:d.labelWeight,
-    glow:clamp(d.numberGlowStrength*60/.85,0,200),
+    glow:clamp(d.numberGlowStrength*60/.85*glowGain,0,200),
     glowRadius:clamp(d.numberGlowRadius*17/45 + (fonts.numberShadow||0),0,64),
     singleScale:clamp(d.singleScale/1.45,.1,4),
     labelSize:clamp(d.labelSize*32/24,1,300),labelMaxWidth:d.labelMaxWidth*176/130,
     labelLeft:(d.labelLeft-60)*4/3,labelRight:(d.labelRight-660)*4/3,
-    labelGlow:clamp(d.labelGlowStrength/2,0,2),labelRadius:clamp(d.labelGlowRadius/2+(fonts.textShadow||0),0,64),
+    labelGlow:clamp(d.labelGlowStrength/2*glowGain,0,2),labelRadius:clamp(d.labelGlowRadius/2+(fonts.textShadow||0),0,64),
     exitLeft:d.labelExitLeft/320,exitRight:d.labelExitRight/260,exitDuration:Math.max(.01,d.labelExitDuration/6.64),
     introSize:100,introGap:100*d.optionGap/105,
     gatherTime:clamp(Math.round(43*d.selectDuration/.85),1,60),
@@ -49,10 +53,10 @@ function settings(owner,option) {
     tear:clamp(100*d.glitchStrength/1.5,0,100),
     flashBrightness:clamp(d.flashBrightness,0,255),washBrightness:clamp(d.washBrightness,0,255),
     bgColor:theme.backgroundColor==='#000000'?n.bgColor:theme.backgroundColor||n.bgColor,
-    textColor:theme.numberColor==='#ffffff'?n.textColor:theme.numberColor||n.textColor,
+    textColor:originalInk?n.textColor:theme.numberColor,
     // Custom backgrounds are painted once by the scene, beneath every panel.
     sceneBackground:!!theme.backgroundColor && theme.backgroundColor!=='#000000',
-    fonts,theme,studio:d};
+    fonts,theme,sharedGlow:glowAlpha!=null,studio:d};
 }
 function panelTarget(owner){
   let p=owner.referencePanel;
@@ -82,7 +86,7 @@ export function rollGrid(owner,panels,time){
   }
   if(f<95)return null;
   const {theme}=first;
-  if(first.sceneBackground || first.textColor!=='#c8c8c8' || hasCustomGlow(theme.glowColor) ||
+  if(first.brightness!==100 || first.sceneBackground || first.textColor!=='#c8c8c8' || (!first.sharedGlow && hasCustomGlow(theme.glowColor)) ||
     (theme.textColor && theme.textColor!=='#e0e0e0'))return null;
   const titles=panels.map(({option})=>optionText(option));
   const items=titles.map(text=>({...first,...text}));
@@ -92,7 +96,7 @@ export function rollGrid(owner,panels,time){
   // Cuts hold the unprocessed F421. Capture the whole grid once instead
   // of rebuilding that same exposure for each panel on every torn frame.
   const frame=Math.floor(f+1e-6);
-  const hold=effects.holdsExitFrame(frame);
+  const hold=first.glitch>0 && effects.holdsExitFrame(frame);
   if(hold){
     const key=JSON.stringify([p.ratio,first,titles]);
     if(p.held?.key!==key){
@@ -141,10 +145,12 @@ function interference(owner,output,time,effect){
     output.restore();
   }
 }
-function useDistortion(d) {
-  return d.chromaticStrength!==.6||d.chromaticOffset!==12||d.chromaticBandHeight!==36||
-    d.shakeAmplitude!==32||d.shakeDuration!==.16||d.shakeStart!==7.5||d.shakeRepeatStart!==16||
+export function distortionSettings(d) {
+  const chromatic=d.chromaticStrength!==.6||d.chromaticOffset!==12||d.chromaticBandHeight!==36;
+  const shake=d.shakeAmplitude!==32||d.shakeDuration!==.16||d.shakeStart!==7.5||d.shakeRepeatStart!==16||
     d.shakeEdge!==.2||d.shakeShoulder!==.6;
+  if(!(chromatic && d.chromaticStrength) && !(shake && d.shakeAmplitude))return null;
+  return {...d,chromaticStrength:chromatic?d.chromaticStrength:0,shakeAmplitude:shake?d.shakeAmplitude:0};
 }
 
-export { sourceFor, panel, interference, useDistortion };
+export { sourceFor, panel, interference };

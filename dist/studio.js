@@ -205,11 +205,16 @@ function replaceOptions(options){
 function saveCustomOptions(options){if(!canSaveDraft())return;try{localStorage.setItem(OPTION_STORAGE_KEY,JSON.stringify(options));}catch{}}
 function setOptionSource(source){
   const options=resolveOptionSource(source,customDraft);
-  if(state.source.mode==='custom' && source.mode==='preset')suspendedProject=structuredClone(state.project);
+  if(state.source.mode==='custom' && source.mode==='preset'){
+    suspendedProject=structuredClone(state.project);
+    suspendedAudio=customAudioAsset;
+  }
   state.source={mode:source.mode,...(source.mode==='preset'?{presetId:source.presetId}:{})};
   if(source.mode==='custom' && suspendedProject){
     const restore=suspendedProject;
-    suspendedProject=undefined;
+    releaseCurrentAudio();
+    customAudioAsset=suspendedAudio;
+    suspendedAudio=suspendedProject=undefined;
     return applyProject(restore,'已恢复自定义草稿。');
   }
   replaceOptions(options);announce('');return snapshot();
@@ -231,7 +236,7 @@ function setAspect(aspect,framing=state.framing){
 }
 function applyProject(input,message='项目已更新。'){
   const next=normalizeProject(input,{fallback:state.project});pause(false);
-  if(next.audio.source==='custom'&&customAudioAsset&&next.audio.name&&next.audio.name!==customAudioAsset.metadata.name){void customAudioAsset.dispose();customAudioAsset=null;}
+  if(next.audio.source==='custom'&&customAudioAsset&&next.audio.name&&next.audio.name!==customAudioAsset.metadata.name){releaseCurrentAudio();}
   state.project=next;state.options=next.options;state.design=next.design;state.view=next.preview.view;state.aspect=next.preview.aspect;state.framing=next.preview.framing;state.selectedId=next.preview.selectedId;state.time=Math.min(state.time,next.timeline.duration);
   if(state.source.mode==='custom'){customDraft=structuredClone(next.options);saveCustomOptions(customDraft);}
   if(canSaveDraft())try{localStorage.setItem(DESIGN_STORAGE_KEY,JSON.stringify(next.design));}catch{}
@@ -248,7 +253,15 @@ function applyImport(text){
   try{input=JSON.parse(text.replace(/^\uFEFF/,''));}
   catch{throw new Error('文件不是有效的 JSON。');}
   const imported=input?.presets ? legacyProject(input) : migrateClock(parseProject(text,{fallback:state.project})); // Fully validate before changing live state.
-  return applyProject(imported,'已导入完整 SIGNAL Studio 项目。');
+  const needsAudio=input?.presets && imported.audio.source==='custom';
+  if(needsAudio)releaseCurrentAudio();
+  const result=applyProject(imported,needsAudio?'已保留自定义音轨模式，请重新选择音频文件。':'已导入完整 SIGNAL Studio 项目。');
+  if(!sharedSession && !savingEnabled){
+    savingEnabled=true;
+    saveCustomOptions(customDraft);
+    saveProjectDraft();
+  }
+  return result;
 }
 function downloadSettings(){
   const text=serializeProject(state.project),url=URL.createObjectURL(new Blob([text],{type:'application/json'})),link=document.createElement('a');
@@ -462,7 +475,7 @@ document.addEventListener('keydown',e=>{
   if(e.code==='ArrowRight'||e.code==='ArrowLeft'){e.preventDefault();seekPreviewFrame(previewIndex()+(e.code==='ArrowRight'?1:-1));}
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
-window.addEventListener('pagehide',()=>{frameExportController?.abort();void customAudioAsset?.dispose();fontManager.disposeAll();for(const url of layerImageUrls.values())URL.revokeObjectURL(url);renderer?.dispose();},{once:true});
+window.addEventListener('pagehide',()=>{frameExportController?.abort();releaseCurrentAudio();void suspendedAudio?.dispose();fontManager.disposeAll();for(const url of layerImageUrls.values())URL.revokeObjectURL(url);renderer?.dispose();},{once:true});
 audio.addEventListener('ended',()=>{if(state.playing&&state.sound)syncAudioToProjectTime(state.time,true);});
 audio.addEventListener('error',()=>{if(state.sound){state.sound=false;timeStart=state.time;clockStart=performance.now();updateSoundButton();announce('音频加载失败，画面仍可预览。');}});
 function updateProject(patch,message='项目设置已更新。'){
@@ -476,7 +489,7 @@ function updateProject(patch,message='项目设置已更新。'){
   return applyProject(merged,message);
 }
 async function setCustomAudioFile(file){
-  const next=await createManagedAudioAsset(file);await customAudioAsset?.dispose();customAudioAsset=next;audio.src=next.objectUrl;
+  const next=await createManagedAudioAsset(file);releaseCurrentAudio();customAudioAsset=next;audio.src=next.objectUrl;
   updateProject({audio:{source:'custom',name:next.metadata.name,mimeType:next.metadata.type,assetId:'local-custom-audio',trimStart:0,trimEnd:next.duration,timelineStart:0,timelineEnd:null}},`已载入自定义音轨“${next.metadata.name}”。`);return{metadata:next.metadata,duration:next.duration};
 }
 function setAudioSource(source){
@@ -511,7 +524,11 @@ const fullProjectKey = 'signal-studio-full-project-v2';
 // A share link is a temporary session even after edits.
 const sharedSession=location.hash.startsWith(SHARE_FRAGMENT_PREFIX);
 let savingEnabled=false;
-let suspendedProject;
+let suspendedProject,suspendedAudio;
+function releaseCurrentAudio(){
+  if(customAudioAsset!==suspendedAudio)void customAudioAsset?.dispose();
+  customAudioAsset=null;
+}
 function canSaveDraft(){
   return savingEnabled && !sharedSession && state.source.mode==='custom';
 }
@@ -522,7 +539,7 @@ function restoreLocalProject(){
     const old=localStorage.getItem('signal-motion-lab.v1');
     if(saved)applyProject(migrateClock(parseProject(saved)),'');
     else if(old&&!localStorage.getItem(OPTION_STORAGE_KEY))applyProject(legacyProject(JSON.parse(old)),'已读取旧配置。');
-  }catch(error){announce('上次配置未能恢复，原草稿已保留：'+error.message);return;}
+  }catch(error){showDraftWarning('原草稿已保留，自动保存已暂停。成功导入项目后将替换草稿并恢复保存。'+error.message);return;}
   return true;
 }
 // Absent fields follow the option name automatically. Empty strings are
@@ -567,11 +584,16 @@ for(const side of ['left','right']){
   $('side-'+side+'-reset').onclick=()=>editSide(field,undefined);
 }
 window.addEventListener('signal-project-change',reflectSides);
-window.addEventListener('signal-project-change',()=>{
+function showDraftWarning(message){
+  $('draft-warning').textContent=message;
+  $('draft-warning').hidden=!message;
+}
+function saveProjectDraft(){
   if(!canSaveDraft())return;
-  try{localStorage.setItem(fullProjectKey,serializeProject(state.project));}
-  catch{announce('浏览器无法保存项目，请使用导出配置。');}
-});
+  try{localStorage.setItem(fullProjectKey,serializeProject(state.project));showDraftWarning('');}
+  catch{showDraftWarning('浏览器无法保存项目，请使用导出配置。');}
+}
+window.addEventListener('signal-project-change',saveProjectDraft);
 
 function registerTools(){
   const context=document.modelContext;if(!context?.registerTool)return;

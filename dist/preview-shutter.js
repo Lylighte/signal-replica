@@ -177,6 +177,12 @@ export class PreviewShutter {
     }
     ctx.drawImage(gl.canvas,0,0,width,height);
   }
+  release(sum){
+    const texture=this.masks.get(sum);
+    if(!texture)return;
+    this.gl?.deleteTexture(texture);
+    this.masks.delete(sum);
+  }
   dispose(){
     this.gl?.getExtension('WEBGL_lose_context')?.loseContext();
     this.gl=null;
