@@ -72,7 +72,7 @@ export function createProjectRenderState(projectInput,time,{images}={}){
   const aspect=project.preview.aspect,framing=framingMode(project.preview.framing);
   const mode=project.layout.mode==='focus'&&project.preview.view==='single'?'single':project.layout.mode;
   const layout=planStudioLayout(project.options,{
-    mode,grid:project.layout.grid,aspect,framing,order:project.layout.order,page:project.layout.page,
+    mode,keepAll:mode==='grid',grid:project.layout.grid,aspect,framing,order:project.layout.order,page:project.layout.page,
     spacing:project.layout.spacing,selectedId:project.layout.selectedId??project.preview.selectedId,
     carouselDuration:project.layout.carouselDuration,time:evaluated.projectTime,
     labelFontSize:project.typography.text.size??project.design.labelSize,
@@ -84,6 +84,12 @@ export function createProjectRenderState(projectInput,time,{images}={}){
     flash:beat.flash??triggers.flash,numberJump:beat.numberJump??triggers.numberJump,rgbSplit:beat.rgbSplit??triggers.rgbSplit,shake:beat.shake??triggers.shake
   });
   const runtimeDesign={...project.design};if(Number.isFinite(Number(project.effects?.glitchStrength)))runtimeDesign.glitchStrength=Number(project.effects.glitchStrength);
+  // Resolve typography once for the editor, thumbnails and every export.
+  for(const [group,prefix,weight] of [['number','number',900],['text','label',400]]){
+    const style=project.typography[group];
+    if(style.size!=null)runtimeDesign[prefix+'Size']=style.size;
+    if(style.weight!=null && style.weight!==weight)runtimeDesign[prefix+'Weight']=style.weight;
+  }
   const normalizedLayers=normalizeLayers((project.layers??[]).map(layer=>adaptProjectLayer(layer,project.timeline.duration)));
   const missingImages=findMissingImageLayers(normalizedLayers,{images});
   const scene={

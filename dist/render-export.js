@@ -46,9 +46,6 @@ export function createExportRenderer({design,aspect,quality='1080p',resolution,f
       let renderTime=time,renderOptions=options,renderView=view,renderSelectedId=selectedId,renderScene=scene??{};
       if(sceneFactory){
         const frame=sceneFactory(time);activeDesign={...frame.design};
-        const number=frame.project.typography?.number,text=frame.project.typography?.text;
-        if(number?.size!=null)activeDesign.numberSize=number.size;if(number?.weight!=null)activeDesign.numberWeight=number.weight;
-        if(text?.size!=null)activeDesign.labelSize=text.size;if(text?.weight!=null)activeDesign.labelWeight=text.weight;
         renderTime=frame.signalTime;renderOptions=frame.options;renderView=frame.view;renderSelectedId=frame.selectedId;renderScene=frame.scene;
       }
       applyDesign(activeDesign);

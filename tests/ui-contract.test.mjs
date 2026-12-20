@@ -103,7 +103,9 @@ test('studio exposes functional editors for all project feature groups',()=>{
 
 test('preview audio starts enabled while retaining an explicit mute control',()=>{
   assert.match(html,/id="sound"[^>]*aria-pressed="true"[^>]*>声音开启<\/button>/);
-  assert.match(html,/<audio id="soundtrack" src="assets\/audio\.wav"/);
+  assert.match(html,/<audio id="soundtrack" preload="metadata"/);
+  assert.match(studio,/typeof SIGNAL_AUDIO==='undefined'\?'assets\/audio\.wav':SIGNAL_AUDIO/);
+  assert.match(studio,/source==='original'\?track/);
   assert.match(studio,/playing:false,sound:true,ready:false/);
   assert.match(studio,/if\(state\.sound\)\{syncAudioToProjectTime/);
 });

@@ -1,3 +1,4 @@
+import {validateOptionText} from './config.js';
 export const KEYFRAME_EASINGS=Object.freeze(['linear','ease-in','ease-out','ease-in-out']);
 
 const EASING_ALIASES=Object.freeze({
@@ -7,7 +8,7 @@ const EASING_ALIASES=Object.freeze({
   'ease-in-out':'ease-in-out','Ease In Out':'ease-in-out',easeInOut:'ease-in-out'
 });
 const BLOCKED_SEGMENTS=new Set(['__proto__','prototype','constructor']);
-const OPTION_PROPERTIES=new Set(['value','label','position','scale','opacity']);
+const OPTION_PROPERTIES=new Set(['value','label','leftText','rightText','position','scale','opacity']);
 const LAYER_PROPERTIES=new Set(['position','x','y','scale','scaleX','scaleY','rotation','opacity','text','effects']);
 
 const clone=value=>{
@@ -65,6 +66,15 @@ function normalizeValue(value,path){
   if(property==='position'){
     if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('位置关键帧需包含 x、y。');
     return{x:finite(value.x,'位置 x'),y:finite(value.y,'位置 y')};
+  }
+
+  if(parts[0]==='options' && ['value','label','leftText','rightText'].includes(property)){
+    return validateOptionText(property,value);
+  }
+  if(parts[0]==='design' && property==='labelGlowStrength'){
+    const strength=finite(value,'光晕强度');
+    if(strength<0||strength>4)throw new Error('选项光晕强度需在 0–4 之间。');
+    return strength;
   }
   if(['label','value','text'].includes(property)){
     if(typeof value!=='string')throw new Error('文字关键帧的值需为字符串。');
@@ -134,6 +144,7 @@ function interpolateValue(from,to,t){
 export function interpolateKeyframeTrack(track,time,{baseValue}={}){
   const points=normalizeKeyframes(track),at=finite(time,'预览时间');
   if(!points.length)return clone(baseValue);
+  if(at<points[0].time && ['leftText','rightText'].includes(parseKeyframePath(points[0].path).at(-1)))return clone(baseValue);
   if(at<points[0].time)return clone(baseValue===undefined?points[0].value:baseValue);
   if(at>=points.at(-1).time)return clone(points.at(-1).value);
   let rightIndex=points.findIndex(point=>point.time>at);

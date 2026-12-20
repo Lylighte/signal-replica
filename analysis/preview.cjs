@@ -10,7 +10,7 @@ async function writePreview(id) {
   const file='previews/'+id+'-replica.mp4';
   fs.mkdirSync('previews',{recursive:true});
   const encoder=spawn(ffmpeg,['-hide_banner','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s','960x720','-r','30','-i','pipe:0',
-    '-i','assets/'+id+'.m4a','-map','0:v','-map','1:a','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-c:a','copy','-t','17.4','-movflags','+faststart',file],
+    '-i','dist/assets/audio.wav','-map','0:v','-map','1:a','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-c:a','aac','-t','17.4','-movflags','+faststart',file],
     {stdio:['pipe','ignore','inherit'],windowsHide:true});
   const finish=once(encoder,'exit');
   for(let i=0;i<522;i++){

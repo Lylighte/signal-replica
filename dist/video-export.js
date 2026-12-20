@@ -15,7 +15,7 @@ import {
   registerAacEncoder
 } from './vendor/mediabunny.js';
 
-const AUDIO_URL=new URL('./assets/audio.wav',import.meta.url);
+const AUDIO_URL=typeof SIGNAL_AUDIO==='undefined'?new URL('./assets/audio.wav',import.meta.url):SIGNAL_AUDIO;
 const AAC_BITRATE=192_000,AAC_PRIMING_SAMPLES=1024;
 let aacEncoderRegistered=false;
 

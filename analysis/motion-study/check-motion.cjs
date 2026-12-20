@@ -1,10 +1,6 @@
 // Run with node analysis/motion-study/check-motion.cjs. No browser needed.
 const assert = require('node:assert/strict');
-const path = require('node:path');
-global.window = {};
-require(path.join(__dirname, '..', '..', 'motion-data.js'));
-const { sample } = window.SignalMotion;
-
+const {sample}=require('../../dist/motion-data.js');
 // Independent matches from the 30 Hz captures. Phase includes the original
 // numeral of each reel in EZ, and remains unwrapped across complete turns.
 const samples = [
@@ -62,9 +58,8 @@ console.log('All four presets passed the reel phase and geometry checks.');
 
 // Trace calls only: no canvas, browser or image output. The final scene
 // must still request actual glyphs and use the current frame on a seek.
-require('../../reel-symbols.js');
-require(path.join(__dirname,'..','..','signal-renderer.js'));
-const renderer=Object.create(window.SignalCore.SignalRenderer.prototype);
+const {SignalRenderer}=require('../../dist/signal-renderer.js');
+const renderer=Object.create(SignalRenderer.prototype);
 const noop=()=>{};
 const ctx={save:noop,restore:noop,clearRect:noop,fillRect:noop,drawImage:noop,
   createRadialGradient:()=>({addColorStop:noop})};

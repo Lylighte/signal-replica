@@ -1,0 +1,177 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createCanvas,GlobalFonts} from '@napi-rs/canvas';
+import {DEFAULT_DESIGN,validateDesign} from '../dist/design.js';
+import {validateOption} from '../dist/config.js';
+import {normalizeKeyframe} from '../dist/keyframes.js';
+import {legacyProject} from '../dist/project-migration.js';
+import {createDefaultProject} from '../dist/project-model.js';
+import {createProjectRenderState} from '../dist/project-runtime.js';
+import {SignalRenderer} from '../dist/engine.js';
+import {panel} from '../dist/studio-motion.js';
+import {createCanvasColorStyle} from '../dist/themes.js';
+import {createExportRenderer} from '../dist/render-export.js';
+
+globalThis.document={createElement:()=>createCanvas(1,1)};
+for(const weight of ['Light','ExtraBold'])GlobalFonts.registerFromPath('dist/assets/Saira-'+weight+'.ttf','ReferenceSaira');
+const options=[{id:'ez',label:'EZ',value:'10'},{id:'hd',label:'HD',value:'14'}];
+const keyframe=(property,value)=>normalizeKeyframe({id:'kf',time:1,path:'options.ez.'+property,value});
+const example=options[0];
+
+test('option and keyframe text share one normalization and length policy',()=>{
+  for(const raw of ['－Ａz７','-017','1e3','Ｂ２','-x','-0']){
+    const option=validateOption({...example,value:raw});
+    assert.equal(keyframe('value',raw).value,option.value);
+  }
+  for(const [name,raw] of [['value',''],['value','-'],['value','a-b'],['value','-0001'],['value','ABCDE'],
+    ['value','!'],['label',' '],['label','A'.repeat(13)],['leftText','A'.repeat(21)],['rightText',12]]){
+    assert.throws(()=>validateOption({...example,[name]:raw}));
+    assert.throws(()=>keyframe(name,raw));
+  }
+  assert.equal(keyframe('leftText','').value,'');
+});
+
+test('migration never silently chops a valid character or changes a signed number',()=>{
+  const old=mainText=>legacyProject({version:2,keys:['AT'],presets:{AT:{mainText}}}).options[0].value;
+  assert.equal(old('你好2026'),'2026');
+  const labeled=leftText=>legacyProject({version:2,keys:['AT'],presets:{AT:{leftText}}});
+  assert.throws(()=>labeled('A'.repeat(21)));
+  assert.equal(labeled('🎵'.repeat(20)).options[0].leftText,'🎵'.repeat(20));
+  assert.equal(old('−Ａz７'),'-Az7');
+  for(const raw of ['-1234','ABCDE','00001','-0001','-','ABC!DE','--12'])assert.throws(()=>old(raw),/无损/);
+});
+
+test('out-of-bounds label intensity cannot reach a render loop, including via keyframes',()=>{
+  for(const value of [1e100,1e20,-1,Infinity,NaN]){
+    assert.throws(()=>validateDesign({labelGlowStrength:value}));
+    assert.throws(()=>normalizeKeyframe({id:'bad',path:'design.labelGlowStrength',time:0,value}));
+  }
+  assert.equal(validateDesign({labelGlowStrength:4}).labelGlowStrength,4);
+});
+
+test('narrow all-panel layouts keep all 16 options visible and diagnose low readability',()=>{
+  const items=Array.from({length:16},(_,i)=>({...example,id:String(i)}));
+  const p=createDefaultProject({options:items,layout:{mode:'grid',spacing:240},preview:{aspect:'9:16',framing:'crop',view:'grid'}});
+  const {layout}=createProjectRenderState(p,1);
+  assert.equal(layout.visibleCount,16);
+  assert.ok(layout.panels.every(item=>item.scale>0));
+  assert.ok(layout.diagnostics.some(d=>d.code==='panel-too-small'&&!d.message.includes('显式')));
+});
+
+const owner=()=>({design:{...DEFAULT_DESIGN},sceneStyle:{},paint:(ctx,color,fallback,bounds)=>createCanvasColorStyle(ctx,color??fallback,bounds)});
+const capture=createCanvas(960,720);
+const target=capture.getContext('2d');
+target.scale(4/3,4/3);
+function draw(renderer,frame,option=example){
+  target.clearRect(0,0,720,540);
+  panel(renderer,target,option,[option],frame/30,null);
+  return Buffer.from(capture.data());
+}
+test('subframe freeze is independent of seeking, the first exposure and the previous option',()=>{
+  for(const frame of [79,86,421]){
+    const direct=draw(owner(),frame+.5);
+    const session=owner();
+    draw(session,frame-1,options[1]);
+    draw(session,frame+.25);
+    assert.ok(draw(session,frame+.5).equals(direct));
+    draw(session,frame+4);
+    assert.ok(draw(session,frame+.5).equals(direct));
+  }
+});
+test('transparent panels never accumulate previous panels or previous renders',()=>{
+  for(const backgroundColor of ['rgba(0,0,0,0)','rgba(60,90,120,0.5)']){
+    const canvas=createCanvas(960,540);
+    const renderer=new SignalRenderer(canvas);
+    renderer.setDesign({screenCurve:'flat'});
+    const scene={theme:{backgroundColor,scanlineColor:'rgba(0,0,0,0.09)'}};
+    const frame=()=>{renderer.render(6.4,options,'grid','ez',scene);return Buffer.from(canvas.data());};
+    const first=frame();
+    renderer.render(4.8,[{...example,value:'ABC'}],'single','ez',scene);
+    assert.ok(frame().equals(first));
+    assert.ok(Math.abs(first[3]-(backgroundColor.endsWith('0)')?0:128))<=1);
+    const single=owner();single.sceneStyle=scene;
+    for(const f of [10,79.5,120,164,240]){
+      const a=draw(single,f);
+      draw(single,f+1,options[1]);
+      assert.ok(draw(single,f).equals(a),'revisit F'+f);
+    }
+    renderer.dispose();
+  }
+});
+
+test('opening, static and rolling phases respect sides, font family and independent glow',()=>{
+  for(const f of [10,129,240]){
+    const normal=draw(owner(),f);
+    for(const patch of [{leftText:''},{rightText:'END'},{leftText:'',rightText:''}]){
+      assert.ok(!normal.equals(draw(owner(),f,{...example,...patch})));
+    }
+    for(const style of [{fonts:{textFamily:'serif'}},{theme:{textColor:'#ff0000'}},{theme:{glowColor:'#33ff44'}}]){
+      const custom=owner();custom.sceneStyle=style;
+      assert.ok(!normal.equals(draw(custom,f)));
+    }
+  }
+  const custom=owner();
+  custom.sceneStyle={theme:{glowColor:'#33ff44'}};
+  assert.ok(!draw(custom,360).equals(draw(owner(),360)));
+});
+
+test('all 62 symbols and the minus stay resident across two mixed-alphabet passes',()=>{
+  const session=owner();
+  draw(session,120);
+  const {renderer}=session.referencePanel;
+  const alphabet=Array.from('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz−');
+  const first=alphabet.map(ch=>renderer.glyph(ch));
+  alphabet.forEach((ch,i)=>assert.equal(renderer.glyph(ch)===first[i],true));
+  assert.equal(renderer.glyphs.size,63);
+  const label=renderer.glyph('<EZ',true);
+  renderer.setDesign({...renderer.type,labelGlow:1.75});
+  assert.notEqual(renderer.glyph('<EZ',true)===label,true);
+  alphabet.forEach((ch,i)=>assert.ok(renderer.glyph(ch)===first[i]));
+  const changedLabel=renderer.glyph('<EZ',true);
+  renderer.setDesign({...renderer.type,numberWeight:800});
+  assert.ok(renderer.glyph('<EZ',true)===changedLabel);
+  assert.ok(renderer.glyph('1')!==first[1]);
+});
+
+test('4K export creates a physical 2880 by 2160 single panel and higher resolution glyphs',t=>{
+  const project=createDefaultProject({options:[example],design:{screenCurve:'flat'},preview:{view:'single',selectedId:'ez'},layout:{mode:'focus',selectedId:'ez'}});
+  const drawPanel=SignalRenderer.prototype.panel;
+  let panel;
+  t.mock.method(SignalRenderer.prototype,'panel',function(...args){
+    drawPanel.apply(this,args);
+    panel=this.referencePanel;
+  });
+  const renderer=createExportRenderer({project,aspect:'16:9',quality:'4k'});
+  try{
+    renderer.render(6.4);
+    assert.equal(renderer.canvas.width,3840);
+    assert.equal(panel.canvas.width,2880);
+    assert.equal(panel.canvas.height,2160);
+    const sprite=panel.renderer.glyphs.get('1');
+    assert.equal(sprite.canvas.width,sprite.w*3);
+    assert.ok(renderer.canvas.data().some((v,i)=>i%4===0&&v>100));
+  }finally{renderer.dispose();}
+});
+
+test('grid playback falls back without WebGL and cannot alter paused or single renders',()=>{
+  const canvas=createCanvas(960,540);
+  const engine=new SignalRenderer(canvas);
+  const project=createDefaultProject({layout:{mode:'grid'},preview:{view:'grid'}});
+  const a=createProjectRenderState(project,12);
+  engine.setDesign({...a.design,screenCurve:'flat'});
+  const render=realtime=>{
+    engine.render(a.signalTime,a.options,a.view,a.selectedId,{...a.scene,realtime});
+    return Buffer.from(canvas.data());
+  };
+  try{
+    const reference=render(false);
+    const live=render(true);
+    assert.ok(engine.realtimeGrid);
+    assert.ok(engine.referencePanel.renderer.previewShutter.failed);
+    assert.ok(live.some((v,i)=>i%4===0 && v>100));
+    assert.ok(render(false).equals(reference));
+    engine.render(12,options,'single','ez',{realtime:true});
+    assert.equal(engine.realtimeGrid,false);
+    assert.ok(render(false).equals(reference));
+  }finally{engine.dispose();}
+});

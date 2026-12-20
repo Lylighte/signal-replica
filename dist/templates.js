@@ -102,6 +102,9 @@ export function duplicateTemplate(templates,id,{newId,name}={}){
 export async function loadCommunityTemplates(fetchImpl=globalThis.fetch){
   if(typeof fetchImpl!=='function')throw new Error('当前环境无法载入社区模板。');
   const request=async url=>{
+    // The offline build supplies the registry at build time. Both paths
+    // continue through the same registry and project validation below.
+    if(typeof SIGNAL_TEMPLATES!=='undefined')return SIGNAL_TEMPLATES[url.pathname.split('/').pop()];
     const response=await fetchImpl(url);
     if(!response?.ok)throw new Error(`社区模板资源载入失败：${url.pathname}`);
     return response.json();

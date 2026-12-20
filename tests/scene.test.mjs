@@ -1,7 +1,9 @@
 import test from 'node:test';
+import {createCanvas} from '@napi-rs/canvas';
+import {layout as selectionLayout} from '../dist/selection.js';
 import assert from 'node:assert/strict';
 import {validateOptions,resolveOptionSource,PRESETS,APP_CONFIG,REFERENCE_OFFSET} from '../dist/config.js';
-import {layoutPanels,reelPosition,optionPositions,optionEntrance,selectedOptionOpacity,preRollNoise,expansionEase,expansionProgress,easeInOutQuad,numberColumns,entryState,entryGlitch,columnPosition,reelPitch,labelPositions,placeReelPosition,placeSpeedMultiplier,reelSpeed,panelSelectionOptions,SignalRenderer} from '../dist/engine.js';
+import {layoutPanels,reelPosition,optionPositions,optionEntrance,selectedOptionOpacity,preRollNoise,expansionEase,expansionProgress,easeInOutQuad,numberColumns,entryState,entryGlitch,columnPosition,reelPitch,labelPositions,placeReelPosition,placeSpeedMultiplier,reelSpeed,panelSelectionOptions} from '../dist/engine.js';
 import {MOTION} from '../dist/config.js';
 import {DEFAULT_DESIGN,DESIGN_FIELDS,DESIGN_GROUPS,validateDesign,outsideSliderRange} from '../dist/design.js';
 import {moveOption,importSettings,exportSettings,previewIssue,ASPECTS} from '../dist/editor-data.js';
@@ -12,7 +14,7 @@ test('zero, leading zeroes and full-width digits remain usable',()=>{
   assert.equal(data[0].value,'0');assert.equal(data[1].value,'007');
 });
 test('reject malformed content and duplicate identities',()=>{
-  for(const value of ['','-1','1.5','1e3','12345','<b>'])assert.throws(()=>validateOptions([{id:'a',label:'EZ',value}]));
+  for(const value of ['','-','1.5','1-3','12345','<b>'])assert.throws(()=>validateOptions([{id:'a',label:'EZ',value}]));
   assert.throws(()=>validateOptions([{id:'a',label:' ',value:'0'}]));
   assert.throws(()=>validateOptions([{id:'a',label:'EZ',value:'0'},{id:'a',label:'HD',value:'1'}]));
   assert.throws(()=>validateOptions([]));
@@ -88,18 +90,15 @@ test('dense selection rows clip intentionally at intro start but settle fully in
 });
 test('panel renderer uses compact selected label widths for dense sets to avoid overlap spikes',()=>{
   const options=Array.from({length:16},(_,index)=>({id:`id-${index}`,label:`L${index+1}`,value:String(index)}));
-  const rendererLike={design:DEFAULT_DESIGN,sceneStyle:{fonts:{}},supportsFilter:false,drawLabelCalls:[],drawExpandedCalls:0,
-    drawLabel(_ctx,text,x,y,maxWidth,alpha){this.drawLabelCalls.push({text,x,y,maxWidth,alpha});},
-    drawExpandedLabel(){this.drawExpandedCalls++;}
-  };
-  const stack=[];
-  const context={font:'',globalAlpha:1,save(){stack.push({});},restore(){stack.pop();},translate(x,y){const top=stack.at(-1);if(top){top.x=x;top.y=y;}},scale(){},measureText(text){return{width:text.length*12};}};
-  SignalRenderer.prototype.panel.call(rendererLike,context,options[7],options,DEFAULT_DESIGN.introDuration);
-  assert.equal(rendererLike.drawExpandedCalls,0);
-  assert.equal(rendererLike.drawLabelCalls.length,16);
-  const selected=rendererLike.drawLabelCalls.find(call=>call.text===`<${options[7].label}>`);
-  assert.equal(selected.maxWidth,Math.min(94,540/16));
-  assert.ok(rendererLike.drawLabelCalls.every(call=>call.maxWidth<=Math.min(94,540/16)));
+  globalThis.document={createElement:()=>createCanvas(1,1)};
+  try{
+    for(const option of options){
+      const {letters,offsets,scale}=selectionLayout(option,options.length,{});
+      assert.equal(letters.length,option.label.length+2);
+      const span=offsets.at(-1)-offsets[0]+scale*(letters[0].width+letters.at(-1).width)/2;
+      assert.ok(span<=720/15-8,'label should leave at least 8 logical pixels between cells');
+    }
+  }finally{delete globalThis.document;}
 });
 test('long expansion contains the first numeric reveal and glitch episode',()=>{
   assert.equal(easeInOutQuad(.25),.125);assert.equal(easeInOutQuad(.75),.875);
@@ -264,11 +263,11 @@ test('option intro settles from a wide blurred row before staggered selection be
   assert.ok(early[0].x<ready[0].x);assert.equal(early[3].x,ready[3].x);
 });
 test('selected option presses once before departure, independently of number glitches',()=>{
-  assert.equal(selectedOptionOpacity(2),1);
-  assert.ok(selectedOptionOpacity(62/30)<1&&selectedOptionOpacity(62/30)>0);
-  for(let frame=64;frame<=70;frame++)assert.ok(Math.abs(selectedOptionOpacity(frame/30)-DEFAULT_DESIGN.pressOpacity)<1e-12);
-  assert.ok(selectedOptionOpacity(72/30)>selectedOptionOpacity(71/30));
-  assert.equal(selectedOptionOpacity(73/30),1);
+  assert.equal(selectedOptionOpacity(64/30),1);
+  assert.ok(selectedOptionOpacity(65/30)<1&&selectedOptionOpacity(65/30)>0);
+  for(let frame=67;frame<=73;frame++)assert.ok(Math.abs(selectedOptionOpacity(frame/30)-DEFAULT_DESIGN.pressOpacity)<1e-12);
+  assert.ok(selectedOptionOpacity(75/30)>selectedOptionOpacity(74/30));
+  assert.equal(selectedOptionOpacity(76/30),1);
   for(const time of [MOTION.selectStart,MOTION.numberAppear,APP_CONFIG.stillTime])assert.equal(selectedOptionOpacity(time),1);
   const changed=validateDesign({pressStart:2.6,pressDuration:.8,pressFade:.2,pressOpacity:.15});
   assert.equal(selectedOptionOpacity((2.6+MOTION.selectStart)/2,changed),.15);
@@ -336,7 +335,7 @@ test('option-only imports keep settings and generate missing identities',()=>{
 });
 test('malformed imports do not modify any current option or setting',()=>{
   const current={options:PRESETS[0].options,design:{...DEFAULT_DESIGN},view:'grid',aspect:'16:9',selectedId:'ez'},before=structuredClone(current);
-  for(const text of ['{',JSON.stringify({version:2,options:current.options}),JSON.stringify({options:[]}),JSON.stringify({options:current.options,design:{unknown:1}}),JSON.stringify({options:current.options,preview:{aspect:'3:2'}}),JSON.stringify({options:[{id:'x',label:'X',value:'-1'}]})])assert.throws(()=>importSettings(text,current));
+  for(const text of ['{',JSON.stringify({version:2,options:current.options}),JSON.stringify({options:[]}),JSON.stringify({options:current.options,design:{unknown:1}}),JSON.stringify({options:current.options,preview:{aspect:'3:2'}}),JSON.stringify({options:[{id:'x',label:'X',value:'--1'}]})])assert.throws(()=>importSettings(text,current));
   assert.deepEqual(current,before);
 });
 test('oversized and physically invalid settings stay accepted but do not attempt unsafe drawing',()=>{

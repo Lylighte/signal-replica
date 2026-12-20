@@ -14,7 +14,7 @@ check('Exposure control',!sample(290,'IN').equals(sample(290,'IN',{trail:0})));
 check('Custom sequence',!sample(240,'HD').equals(sample(240,'HD',{rollText:'你好, SIGNAL'})));
 check('Black ending',!sample(457,'EZ').some((v,i)=>i%4!==3&&v>0));
 for(let n=1;n<=8;n++){
- const xs=window.SignalSelection.positions(n);
+ const xs=require('../dist/selection.js').positions(n);
  assert.equal(xs.length,n);assert(xs.every((x,i)=>x>=120 && x<=840 && (!i||x>xs[i-1])));
 }
 for(const id of ['AT','EZ','HD','IN']){
@@ -25,5 +25,5 @@ for(const id of ['AT','EZ','HD','IN']){
 }
 check('Restored after seeks and edits',origin.equals(sample(120,'AT')));
 const result={checks,passed:true};
-fs.writeFileSync('analysis/offline-results.json',JSON.stringify(result,null,2));
+if(require.main===module)fs.writeFileSync('analysis/offline-results.json',JSON.stringify(result,null,2));
 console.log(result);

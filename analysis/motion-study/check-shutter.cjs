@@ -1,8 +1,8 @@
-// Numeric integration test. Only glyph masks and the shutter accumulator
-// are needed. Do not draw the final frame or write any images.
+// Check the shutter accumulator and sample the exposure in memory.
 const assert=require('node:assert/strict');
-require('../geometry/check-core.cjs');
-const renderer=new window.SignalCore.SignalRenderer(document.createElement('canvas'));
+const render=require('../geometry/check-core.cjs');
+const {SignalRenderer}=require('../../dist/signal-renderer.js');
+const renderer=new SignalRenderer(document.createElement('canvas'));
 const config={numberSize:320,numberGap:225,fontStyle:'heavy',glow:60,grain:25,trail:70,
   sourcePreset:'AT',mainText:'18',rollText:''};
 renderer.setDesign(config);
@@ -60,3 +60,21 @@ for(const [columns,gap] of [[5,229],[4,190]]){
   }
   assert.deepEqual(getMask(),mask);
 }
+
+// Isolate the background and check that custom colours, vignette and
+// negative flash settings still work without any glyphs on the panel.
+const blank={mainText:'',leftText:'',rightText:'',scan:0,grain:0};
+function levels(f,patch={}){
+  const ctx=render(f,'AT',{...blank,...patch}).getContext('2d');
+  return [0,480].map(x=>ctx.getImageData(x,360,1,1).data[0]);
+}
+const [edge,centre]=levels(129);
+assert.ok(edge<centre && centre<=5);
+assert.deepEqual(levels(129,{vignette:0}),[1,1]);
+assert.deepEqual(levels(129,{bgColor:'#123456'}),[18,18]);
+const grey={bgColor:'#808080',flashBrightness:216};
+assert.deepEqual(levels(91,{...grey,inversion:0}),[128,128]);
+assert.ok(Math.abs(levels(91,grey)[0]-88)<=1);
+assert.ok(Math.abs(levels(75,grey)[0]-108)<=1);
+assert.deepEqual(levels(129),[edge,centre]);
+console.log('Black level, custom background and flash exposure checks passed.');

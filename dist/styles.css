@@ -54,3 +54,18 @@ body,dialog{-webkit-user-select:none;user-select:none}input,textarea,[contentedi
 @media(prefers-reduced-motion:reduce){.advanced-panel,.advanced-dialog .studio-panel{animation:none}.advanced-dialog::backdrop{backdrop-filter:none}}
 
 .editor-footer{display:block}.editor-footer-controls{display:flex;align-items:center;justify-content:space-between;gap:16px}.project-note{margin:0 0 12px;line-height:1.7;letter-spacing:0}.project-license{margin:8px 0 0;letter-spacing:0}.editor-footer a{color:var(--accent);text-decoration:none}.editor-footer a:hover{text-decoration:underline;text-underline-offset:3px}.editor-footer a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@font-face{font-family:ReferenceSaira;src:url('assets/Saira-Light.ttf');font-weight:300;font-display:block}
+@font-face{font-family:ReferenceSaira;src:url('assets/Saira-ExtraBold.ttf');font-weight:800;font-display:block}
+.editor .option-row{grid-template-columns:19px minmax(0,1fr) minmax(108px,42%)}
+.editor .column-labels{grid-template-columns:minmax(0,1fr) minmax(108px,45%)}
+.editor input.number-input{font-variant-numeric:tabular-nums;letter-spacing:.04em}
+@media (max-width:1080px){
+  .editor .option-row{grid-template-columns:16px minmax(0,1fr) minmax(94px,42%)}
+  .editor .column-labels{grid-template-columns:minmax(0,1fr) minmax(94px,45%)}
+}
+.transport-bottom{flex-wrap:wrap;gap:8px}
+.frame-controls,.frame-controls label{display:flex;align-items:center;gap:5px}
+.frame-controls{gap:12px;font:12px ui-monospace,monospace;color:var(--accent)}
+.frame-controls input{border:1px solid #42464a;border-radius:5px;background:#1c1e20;color:#eee;font:inherit;text-align:center;padding:4px;width:7ch;height:29px}
+#preview-fps{width:9ch}
+@media(max-width:860px){.transport-bottom .keyboard-hint{display:none}}

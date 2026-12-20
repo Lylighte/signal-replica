@@ -1,3 +1,6 @@
+import {SHARE_FRAGMENT_PREFIX} from './share-config.js';
+import {legacyProject, migrateClock, migratePress} from './project-migration.js';
+import * as symbols from './reel-symbols.js';
 import {APP_CONFIG,PRESETS,resolveOptionSource,validateOption,validateOptions} from './config.js';
 import {SignalRenderer,getPhase,clamp} from './engine.js';
 import {DEFAULT_DESIGN,DESIGN_GROUPS,DESIGN_FIELDS,validateDesign,outsideSliderRange} from './design.js';
@@ -14,7 +17,7 @@ import {createManagedAudioAsset,getAudioPlaybackState} from './audio-project.js'
 import {LocalFontManager} from './font-manager.js';
 import {assertLayerImageDimensions,inspectLayerImageFile} from './layers.js';
 const $=id=>document.getElementById(id),initial=resolveOptionSource(APP_CONFIG.optionSource),OPTION_STORAGE_KEY='signal-custom-options-v1',defaultCustomOptions=resolveOptionSource({mode:'custom'});
-function loadDesign(){try{return validateDesign(JSON.parse(localStorage.getItem(DESIGN_STORAGE_KEY)??'{}'));}catch{return {...DEFAULT_DESIGN};}}
+function loadDesign(){try{return migratePress(validateDesign(JSON.parse(localStorage.getItem(DESIGN_STORAGE_KEY)??'{}')));}catch{return {...DEFAULT_DESIGN};}}
 function loadCustomOptions(){try{const saved=localStorage.getItem(OPTION_STORAGE_KEY);return saved?validateOptions(JSON.parse(saved)):structuredClone(defaultCustomOptions);}catch{return structuredClone(defaultCustomOptions);}}
 const customOptions=loadCustomOptions(),activeOptions=APP_CONFIG.optionSource.mode==='custom'?customOptions:initial;
 const initialSelected=activeOptions.some(option=>option.id===APP_CONFIG.preview.selectedId)?APP_CONFIG.preview.selectedId:activeOptions[0].id;
@@ -23,17 +26,18 @@ const state={project:initialProject,options:initialProject.options,source:{...AP
 let customDraft=structuredClone(customOptions),raf=0,clockStart=0,timeStart=0,nextId=1;
 let renderer=null,renderedDesignSignature='',customAudioAsset=null;const layerImages=new Map(),fontManager=new LocalFontManager(),audio=$('soundtrack');
 const projectDuration=()=>state.project.timeline.duration;
-function emitProjectChange(){window.dispatchEvent(new CustomEvent('signal-project-change',{detail:{project:structuredClone(state.project)}}));}
+function emitProjectChange(){syncProjectAudioElement();window.dispatchEvent(new CustomEvent('signal-project-change',{detail:{project:structuredClone(state.project)}}));}
 function rebuildPreviewRenderer(){
+  if(renderer?.mapping.aspect===state.aspect && renderer.mapping.framing===state.framing)return;
   renderer?.dispose();renderedDesignSignature='';const {width,height}=ASPECTS[state.aspect];$('scene').width=width;$('scene').height=height;
-  renderer=new SignalRenderer($('scene'),{aspect:state.aspect,framing:state.framing});if(!previewIssue(state.design))renderer.setDesign(state.design);
+  renderer=new SignalRenderer($('scene'),{aspect:state.aspect,framing:state.framing});
 }
 rebuildPreviewRenderer();$('timeline').max=projectDuration();$('total-time').textContent=`${projectDuration().toFixed(2)} s`;
 const designControls=new Map();
 function reflectDesign(){for(const [key,{range,input,hint,field}]of designControls){if(range)range.value=state.design[key];input.value=state.design[key];if(hint)hint.hidden=!outsideSliderRange(field,state.design[key]);}}
 function setDesign(patch,reflect=true){
-  const next=validateDesign(patch,state.design);if(!previewIssue(next))renderer.setDesign(next);state.design=next;state.project=normalizeProject({...state.project,design:next});
-  try{localStorage.setItem(DESIGN_STORAGE_KEY,JSON.stringify(next));}catch{}
+  const next=validateDesign(patch,state.design);state.design=next;state.project=normalizeProject({...state.project,design:next});
+  if(canSaveDraft())try{localStorage.setItem(DESIGN_STORAGE_KEY,JSON.stringify(next));}catch{}
   if(reflect)reflectDesign();draw();emitProjectChange();return snapshot();
 }
 function renderDesignEditor(){
@@ -77,26 +81,77 @@ function renderDesignEditor(){
 }
 $('reset-design').onclick=()=>{setDesign(DEFAULT_DESIGN);for(const {input,error}of designControls.values()){input.removeAttribute('aria-invalid');error.hidden=true;}announce('已恢复默认画面参数。');};
 function announce(message){for(const id of ['form-status','advanced-status'])if($(id))$(id).textContent=message;}
-function phaseLabel(){
+// The project and audio clocks stay in seconds. Only preview sampling
+// and stepping use this local preference. Export has its own frame rate.
+const fpsField=$('preview-fps'), frameField=$('preview-frame');
+const fpsKey='signal.preview-fps';
+let previewFps=30, lastPreviewIndex=-1;
+try {
+  const saved=Number(localStorage.getItem(fpsKey));
+  if(Number.isInteger(saved)&&saved>=1&&saved<=165)previewFps=saved;
+} catch {}
+fpsField.value=String(previewFps);
+function lastFrameIndex(){
+  return Math.max(0,Math.ceil(projectDuration()*previewFps-1e-7)-1);
+}
+function previewIndex(){
+  return clamp(Math.floor(state.time*previewFps+1e-7),0,lastFrameIndex());
+}
+function syncFrameNumber(){
+  lastPreviewIndex=previewIndex();
+  if(document.activeElement!==frameField)frameField.value=String(lastPreviewIndex).padStart(4,'0');
+}
+function seekPreviewFrame(index){
+  seek(clamp(index,0,lastFrameIndex())/previewFps);
+}
+fpsField.onchange=()=>{
+  const n=fpsField.valueAsNumber;
+  if(Number.isFinite(n))previewFps=clamp(Math.round(n),1,165);
+  fpsField.value=String(previewFps);
+  try {localStorage.setItem(fpsKey,String(previewFps));} catch {}
+  draw();
+};
+frameField.onfocus=()=>{if(state.playing)pause();frameField.select();};
+frameField.onchange=()=>{
+  const value=frameField.value.trim();
+  if(/^\d+$/.test(value))seekPreviewFrame(Number(value));
+  frameField.value=String(previewIndex()).padStart(4,'0');
+};
+for(const field of [frameField,fpsField]){
+  field.onkeydown=e=>{
+    if(e.key==='Enter'){e.preventDefault();field.blur();}
+    if(e.key==='Escape'){
+      field.value=field===fpsField?String(previewFps):String(previewIndex()).padStart(4,'0');
+      field.blur();
+    }
+  };
+}
+$('timeline').addEventListener('keydown',e=>{
+  if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+  e.preventDefault();
+  seekPreviewFrame(previewIndex()+(e.key==='ArrowRight'?1:-1));
+});
+
+function previewTime(){return previewIndex()/previewFps;}
+function phaseLabel(frame=createProjectRenderState(state.project,previewTime(),{images:layerImages})){
   const active=state.view==='single'?state.options.filter(option=>option.id===state.selectedId):state.options;
-  const frame=createProjectRenderState(state.project,state.time,{images:layerImages});
+
   return getPhase(frame.signalTime,frame.design,Math.max(...active.map(option=>option.value.length)));
 }
 function draw(){
   if(!state.ready)return;
-  const issue=previewIssue(state.design);$('preview-status').textContent=issue;$('preview-status').hidden=!issue;
+  const frame=createProjectRenderState(state.project,previewTime(),{images:layerImages});
+  const effective=frame.design;
+  const issue=previewIssue(effective);$('preview-status').textContent=issue;$('preview-status').hidden=!issue;
   if(!issue){
-    const frame=createProjectRenderState(state.project,state.time,{images:layerImages}),effective={...frame.design};
-    if(frame.project.typography.number.size!=null)effective.numberSize=frame.project.typography.number.size;if(frame.project.typography.number.weight!=null)effective.numberWeight=frame.project.typography.number.weight;
-    if(frame.project.typography.text.size!=null)effective.labelSize=frame.project.typography.text.size;if(frame.project.typography.text.weight!=null)effective.labelWeight=frame.project.typography.text.weight;
-    const designSignature=JSON.stringify(effective);if(designSignature!==renderedDesignSignature){renderer.setDesign(effective);renderedDesignSignature=designSignature;}renderer.render(frame.signalTime,frame.options,frame.view,frame.selectedId,frame.scene);
+    const designSignature=JSON.stringify(effective);if(designSignature!==renderedDesignSignature){renderer.setDesign(effective);renderedDesignSignature=designSignature;}renderer.render(frame.signalTime,frame.options,frame.view,frame.selectedId,{...frame.scene,realtime:state.playing});
     const diagnostics=[...frame.layout.diagnostics.map(item=>item.message),...frame.assetIssues].join(' ');if(diagnostics){$('preview-status').textContent=diagnostics;$('preview-status').hidden=false;}
   }
   $('curve-status').hidden=renderer.curvatureSupported;
-  $('current-time').textContent=state.time.toFixed(2).padStart(5,'0');$('timeline').value=state.time;
+  syncFrameNumber();$('current-time').textContent=previewTime().toFixed(2).padStart(5,'0');$('timeline').value=state.time;
   const progress=state.time/projectDuration()*100;
   $('timeline').style.background=`linear-gradient(to right,var(--accent) 0% ${progress}%,#35373b ${progress}% 100%)`;
-  $('timeline').setAttribute('aria-valuetext',`${state.time.toFixed(2)} 秒，${phaseLabel()}`);
+  $('timeline').setAttribute('aria-valuetext',`${previewTime().toFixed(2)} 秒，${phaseLabel(frame)}`);
 }
 function updateSelect(){
   $('selected-option').replaceChildren(...state.options.map(o=>{const el=document.createElement('option');el.value=o.id;el.textContent=`${o.label} · ${o.value}`;return el;}));
@@ -109,18 +164,23 @@ function renderEditor(){
   state.options.forEach((option,index)=>{
     const row=document.createElement('div');row.className='option-row';
     const number=document.createElement('span');number.className='row-index';number.textContent=String(index+1).padStart(2,'0');
-    const label=document.createElement('input');label.value=option.label;label.setAttribute('aria-label',`选项 ${index+1} 名称`);label.maxLength=APP_CONFIG.maxLabelLength;label.readOnly=locked;label.autocomplete='off';label.spellcheck=false;
-    const value=document.createElement('input');value.value=option.value;value.className='number-input';value.inputMode='numeric';value.maxLength=4;value.setAttribute('aria-label',`选项 ${index+1} 数字`);value.readOnly=locked;value.autocomplete='off';
+    const label=document.createElement('input');label.value=option.label;label.setAttribute('aria-label',`选项 ${index+1} 名称`);label.readOnly=locked;label.autocomplete='off';label.spellcheck=false;
+    const value=document.createElement('input');value.value=option.value;value.className='number-input';value.inputMode='text';value.autocapitalize='off';value.spellcheck=false;value.title='最多 4 个字符，开头可加一个 -，如 -Az7';value.setAttribute('aria-label',`选项 ${index+1} 字母或数字`);value.readOnly=locked;value.autocomplete='off';
     const remove=document.createElement('button');remove.textContent='×';remove.className='remove-option';remove.setAttribute('aria-label',`删除选项 ${index+1}`);remove.disabled=state.options.length===1;remove.hidden=locked;
     const error=document.createElement('p');error.className='field-error';error.hidden=true;error.id=`error-${index}`;
     for(const input of [label,value]){
       input.setAttribute('aria-describedby',error.id);
-      input.addEventListener('input',()=>{
-        if(locked)return;
-        try{state.options[index]=validateOption({...option,label:label.value,value:value.value});state.project=normalizeProject({...state.project,options:state.options});customDraft=structuredClone(state.options);saveCustomOptions(customDraft);error.hidden=true;label.removeAttribute('aria-invalid');value.removeAttribute('aria-invalid');draw();updateSelect();emitProjectChange();announce('');}
+      const editValue=event=>{
+        if(locked||event.isComposing)return;
+        if(input===value && /^[-−－]$/.test(value.value)){value.value='-';return;}
+        const clean=symbols.normalize(value.value);
+        if(clean!==value.value)value.value=clean;
+        try{state.options[index]=validateOption({...state.options[index],label:label.value,value:value.value});state.project=normalizeProject({...state.project,options:state.options});customDraft=structuredClone(state.options);saveCustomOptions(customDraft);error.hidden=true;label.removeAttribute('aria-invalid');value.removeAttribute('aria-invalid');draw();updateSelect();emitProjectChange();announce('');}
         catch(e){error.textContent=e.message;error.hidden=false;input.setAttribute('aria-invalid','true');}
-      });
-      input.addEventListener('blur',()=>{if(!error.hidden)return;label.value=state.options[index].label;value.value=state.options[index].value;});
+      };
+      input.addEventListener('input',editValue);
+      input.addEventListener('compositionend',editValue);
+      input.addEventListener('blur',()=>{if(!error.hidden){error.hidden=true;label.removeAttribute('aria-invalid');value.removeAttribute('aria-invalid');}label.value=state.options[index].label;value.value=state.options[index].value;});
     }
     remove.addEventListener('click',()=>{if(!locked&&state.options.length>1)replaceOptions(state.options.filter(o=>o.id!==option.id));});
     const actions=document.createElement('div');actions.className='option-actions';actions.hidden=locked;
@@ -130,7 +190,7 @@ function renderEditor(){
     }
     actions.append(remove);row.append(number,label,value,actions,error);$('option-list').append(row);
   });
-  $('option-count').textContent=`${state.options.length} 项`;$('add-option').hidden=locked;$('add-option').disabled=state.options.length>=APP_CONFIG.maxOptions;$('preset-picker').hidden=!locked;
+  $('option-count').textContent=state.options.length+' / '+APP_CONFIG.maxOptions;$('add-option').hidden=locked;$('add-option').disabled=state.options.length>=APP_CONFIG.maxOptions;$('add-option').textContent=$('add-option').disabled?'已达 '+APP_CONFIG.maxOptions+' 项上限':'＋ 添加选项';$('preset-picker').hidden=!locked;
   $('import-settings').disabled=locked;
   document.querySelector('#content-panel h2').textContent=locked?'选项预设':'编辑内容';
   $('preset-select').value=state.source.presetId??PRESETS[0].id;$('reset').textContent=locked?'恢复默认预设':'恢复默认内容';updateSelect();
@@ -142,11 +202,17 @@ function replaceOptions(options){
   state.project=normalizeProject({...state.project,options:validated,preview:{...state.project.preview,selectedId:state.selectedId},layout:{...state.project.layout,selectedId:state.selectedId,order:validated.map(option=>option.id)},timeline:{...state.project.timeline,keyframes}});
   if(state.source.mode==='custom'){customDraft=structuredClone(validated);saveCustomOptions(customDraft);}renderEditor();draw();emitProjectChange();
 }
-function saveCustomOptions(options){try{localStorage.setItem(OPTION_STORAGE_KEY,JSON.stringify(options));}catch{}}
+function saveCustomOptions(options){if(!canSaveDraft())return;try{localStorage.setItem(OPTION_STORAGE_KEY,JSON.stringify(options));}catch{}}
 function setOptionSource(source){
   const options=resolveOptionSource(source,customDraft);
-  if(state.source.mode==='custom')customDraft=structuredClone(state.options);
-  state.source={mode:source.mode,...(source.mode==='preset'?{presetId:source.presetId}:{})};replaceOptions(options);announce('');return snapshot();
+  if(state.source.mode==='custom' && source.mode==='preset')suspendedProject=structuredClone(state.project);
+  state.source={mode:source.mode,...(source.mode==='preset'?{presetId:source.presetId}:{})};
+  if(source.mode==='custom' && suspendedProject){
+    const restore=suspendedProject;
+    suspendedProject=undefined;
+    return applyProject(restore,'已恢复自定义草稿。');
+  }
+  replaceOptions(options);announce('');return snapshot();
 }
 function setOptions(options){if(state.source.mode!=='custom')throw new Error('预设模式下不能修改选项，请更换预设。');replaceOptions(options);return snapshot();}
 function setView(view,selectedId=state.selectedId){
@@ -164,11 +230,11 @@ function setAspect(aspect,framing=state.framing){
   $('aspect-note').textContent=`${aspect} · ${framing==='crop'?'居中裁剪':framing==='fit'?'自适应缩放':'智能重排'} · ${width} × ${height}`;$('aspect-note').hidden=aspect==='16:9'&&framing==='crop';rebuildPreviewRenderer();draw();emitProjectChange();return snapshot();
 }
 function applyProject(input,message='项目已更新。'){
-  const next=normalizeProject(input,{fallback:state.project});pause();
+  const next=normalizeProject(input,{fallback:state.project});pause(false);
   if(next.audio.source==='custom'&&customAudioAsset&&next.audio.name&&next.audio.name!==customAudioAsset.metadata.name){void customAudioAsset.dispose();customAudioAsset=null;}
   state.project=next;state.options=next.options;state.design=next.design;state.view=next.preview.view;state.aspect=next.preview.aspect;state.framing=next.preview.framing;state.selectedId=next.preview.selectedId;state.time=Math.min(state.time,next.timeline.duration);
   if(state.source.mode==='custom'){customDraft=structuredClone(next.options);saveCustomOptions(customDraft);}
-  try{localStorage.setItem(DESIGN_STORAGE_KEY,JSON.stringify(next.design));}catch{}
+  if(canSaveDraft())try{localStorage.setItem(DESIGN_STORAGE_KEY,JSON.stringify(next.design));}catch{}
   $('timeline').max=next.timeline.duration;$('total-time').textContent=`${next.timeline.duration.toFixed(2)} s`;
   for(const id of ['frame-start','frame-end'])if($(id))$(id).max=next.timeline.duration;
   reflectDesign();renderEditor();rebuildPreviewRenderer();$('stage').dataset.aspect=state.aspect;$('aspect-select').value=state.aspect;
@@ -178,7 +244,10 @@ function applyProject(input,message='项目已更新。'){
 }
 function applyImport(text){
   if(state.source.mode!=='custom')throw new Error('预设模式下不能导入。');
-  const imported=parseProject(text,{fallback:state.project}); // Fully validate before changing live state.
+  let input;
+  try{input=JSON.parse(text.replace(/^\uFEFF/,''));}
+  catch{throw new Error('文件不是有效的 JSON。');}
+  const imported=input?.presets ? legacyProject(input) : migrateClock(parseProject(text,{fallback:state.project})); // Fully validate before changing live state.
   return applyProject(imported,'已导入完整 SIGNAL Studio 项目。');
 }
 function downloadSettings(){
@@ -305,10 +374,16 @@ async function runFrameExport(){
   }
 }
 function updatePlayButton(){$('play-label').textContent=state.playing?'暂停':state.time>=projectDuration()?'再播放':'播放';document.querySelector('.play-icon').textContent=state.playing?'Ⅱ':'▶';$('play').setAttribute('aria-label',state.playing?'暂停动画':'播放动画');}
-function pause(){state.playing=false;cancelAnimationFrame(raf);audio.pause();updatePlayButton();}
+function pause(redraw=true){
+  const refresh=state.playing && renderer.realtimeGrid && redraw;
+  state.playing=false;cancelAnimationFrame(raf);audio.pause();updatePlayButton();
+  if(refresh)draw();
+}
+let firstStill=true;
 function seek(time){
+  firstStill=false;
   if(typeof time!=='number'||!Number.isFinite(time)||time<0||time>projectDuration())throw new Error(`时间需在 0–${projectDuration()} 秒之间。`);
-  pause();state.time=time;syncAudioToProjectTime(time,false);draw();updatePlayButton();return snapshot();
+  pause(false);state.time=time;syncAudioToProjectTime(time,false);draw();updatePlayButton();return snapshot();
 }
 function previewAudioState(time){
   const settings=state.project.audio;if(settings.source==='none'||settings.muted||settings.volume===0)return{active:false,sourceTime:null,gain:0};
@@ -327,17 +402,18 @@ function syncAudioToProjectTime(time,shouldPlay=state.playing&&state.sound){
   if(shouldPlay&&audio.paused)void audio.play().catch(()=>{state.sound=false;updateSoundButton();announce('当前音轨无法播放，画面仍可预览。');});
 }
 function syncProjectAudioElement(){
-  const source=state.project.audio.source,desired=source==='original'?'assets/audio.wav':source==='custom'?customAudioAsset?.objectUrl??null:null,current=audio.getAttribute('src');
+  const track=typeof SIGNAL_AUDIO==='undefined'?'assets/audio.wav':SIGNAL_AUDIO;
+  const source=state.project.audio.source,desired=source==='original'?track:source==='custom'?customAudioAsset?.objectUrl??null:null,current=audio.getAttribute('src');
   if(current===desired)return;
   if(desired)audio.src=desired;else audio.removeAttribute('src');audio.load();
 }
 function frame(now){
   if(!state.playing)return;
-  state.time=clamp(timeStart+(now-clockStart)/1000,0,projectDuration());if(state.sound)syncAudioToProjectTime(state.time,true);draw();
+  state.time=clamp(timeStart+(now-clockStart)/1000,0,projectDuration());if(state.sound)syncAudioToProjectTime(state.time,true);if(previewIndex()!==lastPreviewIndex||state.time>=projectDuration())draw();
   if(state.time>=projectDuration()){pause();return;}raf=requestAnimationFrame(frame);
 }
 async function play(){
-  if(!state.ready||state.playing)return;if(state.time>=projectDuration())state.time=0;
+  if(!state.ready||state.playing)return;if(firstStill||state.time>=projectDuration())state.time=0;firstStill=false;
   timeStart=state.time;clockStart=performance.now();state.playing=true;
   if(state.sound){syncAudioToProjectTime(state.time,false);try{if(previewAudioState(state.time).active)await audio.play();}catch{state.sound=false;updateSoundButton();announce('音频暂时无法播放，画面仍可预览。');}}
   if(!state.playing)return;updatePlayButton();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);
@@ -374,7 +450,7 @@ $('add-option').onclick=()=>{
   const id=`custom-${Date.now()}-${nextId++}`;replaceOptions([...state.options,{id,label:`OP${state.options.length+1}`,value:'0'}]);
   const rows=$('option-list').querySelectorAll('.option-row');rows[rows.length-1].querySelector('input').focus();
 };
-$('reset').onclick=()=>{if(state.source.mode==='preset')setOptionSource({mode:'preset',presetId:PRESETS[0].id});else{customDraft=structuredClone(defaultCustomOptions);replaceOptions(defaultCustomOptions);try{localStorage.removeItem(OPTION_STORAGE_KEY);}catch{}}announce('已恢复默认内容。');};
+$('reset').onclick=()=>{if(state.source.mode==='preset')setOptionSource({mode:'preset',presetId:PRESETS[0].id});else{customDraft=structuredClone(defaultCustomOptions);replaceOptions(defaultCustomOptions);if(canSaveDraft())try{localStorage.removeItem(OPTION_STORAGE_KEY);}catch{}}announce('已恢复默认内容。');};
 $('preset-select').replaceChildren(...PRESETS.map(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;return o;}));$('preset-select').onchange=e=>setOptionSource({mode:'preset',presetId:e.target.value});
 $('play').onclick=()=>state.playing?pause():void play();$('restart').onclick=()=>{seek(0);void play();};$('still').onclick=()=>seek(APP_CONFIG.stillTime);
 $('timeline').addEventListener('input',e=>seek(Number(e.target.value)));$('sound').onclick=toggleSound;
@@ -383,7 +459,7 @@ document.addEventListener('fullscreenchange',()=>{$('exit-fullscreen').hidden=!d
 document.addEventListener('keydown',e=>{
   if(e.target.closest('input,select,textarea,button,[contenteditable="true"]')||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.code==='Space'){e.preventDefault();state.playing?pause():void play();}
-  if(e.code==='ArrowRight'||e.code==='ArrowLeft'){e.preventDefault();seek(clamp(state.time+(e.code==='ArrowRight'?1:-1)/30,0,projectDuration()));}
+  if(e.code==='ArrowRight'||e.code==='ArrowLeft'){e.preventDefault();seekPreviewFrame(previewIndex()+(e.code==='ArrowRight'?1:-1));}
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 window.addEventListener('pagehide',()=>{frameExportController?.abort();void customAudioAsset?.dispose();fontManager.disposeAll();for(const url of layerImageUrls.values())URL.revokeObjectURL(url);renderer?.dispose();},{once:true});
@@ -424,11 +500,79 @@ async function setLayerImageFile(layerId,file){
 function releaseLayerImage(layerId){const url=layerImageUrls.get(layerId);if(url)URL.revokeObjectURL(url);layerImageUrls.delete(layerId);return layerImages.delete(layerId);}
 const videoExportOptions=config=>({options:structuredClone(state.options),design:structuredClone(state.design),view:state.view,selectedId:state.selectedId,aspect:state.aspect,framing:state.framing,quality:'1080p',start:0,end:projectDuration(),duration:projectDuration(),fps:30,includeAudio:true,project:structuredClone(state.project),runtimeAssets:{images:layerImages},audioSource:state.project.audio.source,audioBuffer:customAudioAsset?.audioBuffer,audioSettings:state.project.audio,...config});
 window.ReplicaApp=Object.freeze({
-  getState:snapshot,getProject:()=>structuredClone(state.project),getCustomAudioBuffer:()=>customAudioAsset?.audioBuffer??null,setProject:project=>applyProject(project),updateProject,setCustomAudioFile,setAudioSource,loadProjectFont,setLayerImageFile,releaseLayerImage,setOptions,setView,setAspect,setOptionSource,setDesign,importSettings:applyImport,exportSettings:()=>serializeProject(state.project),exportFrames:config=>exportFrameZip(videoExportOptions(config)),
+  getState:snapshot,previewTime,getProject:()=>structuredClone(state.project),getCustomAudioBuffer:()=>customAudioAsset?.audioBuffer??null,setProject:project=>applyProject(project),updateProject,setCustomAudioFile,setAudioSource,loadProjectFont,setLayerImageFile,releaseLayerImage,setOptions,setView,setAspect,setOptionSource,setDesign,importSettings:applyImport,exportSettings:()=>serializeProject(state.project),exportFrames:config=>exportFrameZip(videoExportOptions(config)),
   exportGif:config=>exportGif(videoExportOptions(config)),
   checkVideoExport:config=>loadVideoExporter().then(module=>module.checkMp4ExportSupport(videoExportOptions(config))),
   exportVideo:config=>loadVideoExporter().then(module=>module.exportMp4Video(videoExportOptions(config))),seek,play,pause
 });
+// Use the upstream project model
+// for local persistence too, including keyframes, layers, theme and audio.
+const fullProjectKey = 'signal-studio-full-project-v2';
+// A share link is a temporary session even after edits.
+const sharedSession=location.hash.startsWith(SHARE_FRAGMENT_PREFIX);
+let savingEnabled=false;
+let suspendedProject;
+function canSaveDraft(){
+  return savingEnabled && !sharedSession && state.source.mode==='custom';
+}
+function restoreLocalProject(){
+  if(sharedSession)return;
+  try{
+    const saved=localStorage.getItem(fullProjectKey);
+    const old=localStorage.getItem('signal-motion-lab.v1');
+    if(saved)applyProject(migrateClock(parseProject(saved)),'');
+    else if(old&&!localStorage.getItem(OPTION_STORAGE_KEY))applyProject(legacyProject(JSON.parse(old)),'已读取旧配置。');
+  }catch(error){announce('上次配置未能恢复，原草稿已保留：'+error.message);return;}
+  return true;
+}
+// Absent fields follow the option name automatically. Empty strings are
+// explicit overrides, so either side can be hidden independently.
+let previousSelection;
+function reflectSides(){
+  const picker=$('side-option');
+  for(const id of ['side-left','side-right','side-left-reset','side-right-reset']){
+    $(id).disabled=state.source.mode==='preset';
+  }
+  const id=state.selectedId!==previousSelection ? state.selectedId : picker.value;
+  previousSelection=state.selectedId;
+  picker.replaceChildren(...state.options.map(o=>new Option(o.label+' · '+o.value,o.id)));
+  picker.value=state.options.some(o=>o.id===id)?id:state.selectedId;
+  const option=state.options.find(o=>o.id===picker.value);
+  if(!option)return;
+  $('side-left').value=option.leftText??'<'+option.label;
+  $('side-right').value=option.rightText??'>';
+}
+function editSide(field,value){
+  if(state.source.mode!=='custom')return;
+  const option=state.options.find(o=>o.id===$('side-option').value);
+  if(!option)return;
+  if(value!==undefined && Array.from(value).length>20){
+    announce('左右标签最多 20 个字符。');
+    reflectSides();
+    return;
+  }
+  if(value===undefined)delete option[field];else option[field]=value;
+  state.project=normalizeProject({...state.project,options:state.options});
+  customDraft=structuredClone(state.options);
+  saveCustomOptions(customDraft);
+  draw();emitProjectChange();
+}
+$('side-option').onchange=()=>{
+  if(state.view==='single'||state.view==='focus')setView('single',$('side-option').value);
+  else reflectSides();
+};
+for(const side of ['left','right']){
+  const field=side+'Text';
+  $('side-'+side).oninput=e=>editSide(field,e.target.value);
+  $('side-'+side+'-reset').onclick=()=>editSide(field,undefined);
+}
+window.addEventListener('signal-project-change',reflectSides);
+window.addEventListener('signal-project-change',()=>{
+  if(!canSaveDraft())return;
+  try{localStorage.setItem(fullProjectKey,serializeProject(state.project));}
+  catch{announce('浏览器无法保存项目，请使用导出配置。');}
+});
+
 function registerTools(){
   const context=document.modelContext;if(!context?.registerTool)return;
   const lifecycle=new AbortController();window.addEventListener('pagehide',()=>lifecycle.abort(),{once:true});
@@ -443,12 +587,20 @@ function registerTools(){
   ];
   for(const tool of tools){try{Promise.resolve(context.registerTool(tool,{signal:lifecycle.signal})).catch(()=>{});}catch{}}
 }
+async function startStudio(){
 try{
-  renderDesignEditor();await Promise.all([document.fonts.load('900 320px Saira'),document.fonts.load('400 24px Saira')]);await document.fonts.ready;
+  renderDesignEditor();await Promise.all([document.fonts.load('900 320px Saira'),document.fonts.load('400 24px Saira'),document.fonts.load('300 32px ReferenceSaira'),document.fonts.load('800 320px ReferenceSaira')]);await document.fonts.ready;
   if(!document.fonts.check('900 320px Saira'))throw new Error('Font unavailable');
-  state.ready=true;renderEditor();setView(state.view,state.selectedId);setAspect(state.aspect);$('loading').hidden=true;$('play').disabled=false;updatePlayButton();registerTools();
+  state.ready=true;
+  const restored=restoreLocalProject();
+  renderEditor();
+  setView(state.view,state.selectedId);
+  setAspect(state.aspect);$('loading').hidden=true;$('play').disabled=false;updatePlayButton();registerTools();
+  savingEnabled=restored===true;
 }catch{$('loading').textContent='Saira 字体加载失败，请刷新页面重试。';announce('字体尚未就绪。');}
 if(state.ready){
   try{const {initStudioFeatures}=await import('./studio-features.js');await initStudioFeatures(window.ReplicaApp);}
   catch(error){announce(`Studio 扩展初始化失败：${error.message}`);console.error(error);}
 }
+}
+void startStudio();

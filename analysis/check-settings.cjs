@@ -2,11 +2,9 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-global.window = {};
-require('../signal-settings.js');
-require('../reference-effects.js');
-require('../motion-data.js');
-const {defaults, decode, design, ORIGINAL_KEYS} = window.SignalSettings;
+const effects=require('../dist/reference-effects.js');
+const motion=require('../dist/motion-data.js');
+const {defaults, decode, design, ORIGINAL_KEYS}=require('../dist/signal-settings.js');
 const legacy = JSON.parse(fs.readFileSync(path.join(__dirname, 'exported.json'), 'utf8'));
 const old = decode(legacy);
 for (const id of old.keys) {
@@ -45,7 +43,7 @@ for(const [field,[,base,min,max]] of Object.entries(design)) {
 // A one-channel arithmetic model for the blend operations on a solid sample.
 function sample(value) {
   const stack=[];
-  const ctx={value,globalAlpha:1,globalCompositeOperation:'source-over',
+  const ctx={value,clearRect(){this.value=0;},globalAlpha:1,globalCompositeOperation:'source-over',
     save(){stack.push([this.globalAlpha,this.globalCompositeOperation]);},
     restore(){[this.globalAlpha,this.globalCompositeOperation]=stack.pop();},
     blend(source){
@@ -62,7 +60,7 @@ function sample(value) {
 global.document={createElement:()=>sample(0).canvas};
 function intensity(time,level,params={}) {
   const ctx=sample(level);
-  window.ReferenceEffects.apply(ctx,time,{...migrated.presets.AT,...params});
+  effects.apply(ctx,time,{...migrated.presets.AT,...params});
   return Math.round(ctx.value);
 }
 for(const time of [75/30,2.51,2.53]) {
@@ -79,7 +77,7 @@ for(const frame of [418,434]) {
   assert.equal(intensity(frame/30,216,{inversion:0}),216);
 }
 for(const frame of [436,437,438,439])assert.equal(intensity(frame/30,216),48);
-const {tailTexture}=window.ReferenceEffects;
+const {tailTexture}=effects;
 assert.equal(tailTexture(434,{}),0);
 assert.equal(tailTexture(434,{inversion:0}),1);
 assert.equal(tailTexture(432,{tear:0}),1);
@@ -91,8 +89,8 @@ for(const frame of [74,76]) {
 }
 assert.equal(intensity(77/30,1),1);
 for(const speed of [.25,1,2]) {
-  const cols=window.SignalMotion.sample('AT',399,speed);
-  const standard=window.SignalMotion.sample('AT',399);
+  const cols=motion.sample('AT',399,speed);
+  const standard=motion.sample('AT',399);
   cols.forEach((col,i)=>{
     assert.equal(col.x,standard[i].x);
     assert.equal(col.blur,standard[i].blur*speed);

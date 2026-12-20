@@ -76,7 +76,7 @@ export const DEFAULT_SETTINGS = {
     "selectDuration": 0.85,
     "expandDuration": 0.75,
     "labelExitDuration": 6.64,
-    "pressStart": 2.033333333333333,
+    "pressStart": 2.1333333333333333,
     "pressDuration": 0.4,
     "pressFade": 0.1,
     "pressOpacity": 0.1,

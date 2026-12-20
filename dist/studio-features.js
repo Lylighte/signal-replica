@@ -1,3 +1,4 @@
+import * as symbols from './reel-symbols.js';
 import {addKeyframe,copyKeyframe,moveKeyframe,removeKeyframe} from './keyframes.js';
 import {SignalRenderer} from './engine.js';
 import {analyzeBeatGrid,getBeatMarkers} from './beat-sync.js';
@@ -67,12 +68,31 @@ export async function initStudioFeatures(app=window.ReplicaApp){
   $('timeline-zoom').addEventListener('input',()=>safe(()=>update({timeline:{zoom:number('timeline-zoom')}},'时间轴缩放已更新。')));
 
   function keyframeValue(path,raw){
-    if(/\.(?:label|value|text)$/.test(path))return String(raw);
+    if(/\.(?:label|value|text|leftText|rightText)$/.test(path))return String(raw);
     const parsed=Number(raw);if(!Number.isFinite(parsed))throw new Error('此关键帧需要数值。');return parsed;
   }
+
+  function targetOption(){
+    const target=$('side-option').value;
+    return project.options.some(o=>o.id===target)?target:project.preview.selectedId;
+  }
+  function syncKeyframeInput(){
+    const property=value('keyframe-property').split('.').at(-1);
+    const field=$('keyframe-value');
+    const side=property==='leftText'||property==='rightText';
+    field.placeholder=side?'留空隐藏此侧':'';
+    if(!side && !['value','label'].includes(property))return;
+    refreshProject();
+    const frame=createProjectRenderState(project,app.previewTime());
+    const option=frame.options.find(item=>item.id===targetOption());
+    if(option)field.value=option[property]??(property==='leftText'?'<'+option.label:'>');
+  }
+  $('keyframe-property').addEventListener('change',syncKeyframeInput);
+  $('side-option').addEventListener('change',syncKeyframeInput);
+  $('selected-option').addEventListener('change',syncKeyframeInput);
   function resolvedKeyframePath(){
     const requested=value('keyframe-property');
-    if(requested.startsWith('options.selected.'))return requested.replace('options.selected.',`options.${project.preview.selectedId}.`);
+    if(requested.startsWith('options.selected.'))return requested.replace('options.selected.',`options.${targetOption()}.`);
     if(requested.startsWith('layers.selected.')){if(!selectedLayerId||!selectedLayer())throw new Error('请先在“图层”面板选择一个图层。');return requested.replace('layers.selected.',`layers.${selectedLayerId}.`);}
     return requested;
   }
@@ -82,13 +102,18 @@ export async function initStudioFeatures(app=window.ReplicaApp){
     const track=$('keyframe-track');track.replaceChildren();track.style.width=`${Math.max(100,project.timeline.zoom*100)}%`;
     for(const item of project.timeline.keyframes){
       const marker=document.createElement('button');marker.type='button';marker.className='keyframe-marker';marker.classList.toggle('is-selected',item.id===selectedKeyframeId);marker.style.left=`${item.time/project.timeline.duration*100}%`;marker.title=`${item.path} · ${item.time.toFixed(3)} s`;marker.dataset.id=item.id;
-      marker.addEventListener('click',()=>{selectedKeyframeId=item.id;const editable=editorKeyframePath(item.path);if([...$('keyframe-property').options].some(option=>option.value===editable))$('keyframe-property').value=editable;$('keyframe-value').value=typeof item.value==='object'?JSON.stringify(item.value):String(item.value);$('keyframe-easing').value=item.easing;renderKeyframes();});
+      marker.addEventListener('click',()=>{selectedKeyframeId=item.id;
+        if(item.path.startsWith('options.')){
+          $('side-option').value=item.path.split('.')[1];
+          $('side-option').dispatchEvent(new Event('change'));
+        }
+        const editable=editorKeyframePath(item.path);if([...$('keyframe-property').options].some(option=>option.value===editable))$('keyframe-property').value=editable;$('keyframe-value').value=typeof item.value==='object'?JSON.stringify(item.value):String(item.value);$('keyframe-easing').value=item.easing;renderKeyframes();});
       marker.addEventListener('pointerdown',event=>{event.preventDefault();marker.setPointerCapture(event.pointerId);const rect=track.getBoundingClientRect();const move=moveEvent=>{const time=Math.max(0,Math.min(project.timeline.duration,(moveEvent.clientX-rect.left)/rect.width*project.timeline.duration));const keyframes=moveKeyframe(project.timeline.keyframes,item.id,time,{duration:project.timeline.duration});app.updateProject({timeline:{keyframes}},'关键帧已移动。');refreshProject();renderKeyframes();};marker.addEventListener('pointermove',move);marker.addEventListener('pointerup',()=>marker.removeEventListener('pointermove',move),{once:true});});
       track.append(marker);
     }
   }
   $('keyframe-add').addEventListener('click',()=>safe(()=>{
-    const path=resolvedKeyframePath(),before=new Set(project.timeline.keyframes.map(item=>item.id)),keyframes=addKeyframe(project.timeline.keyframes,{path,time:app.getState().time,value:keyframeValue(path,value('keyframe-value')),easing:value('keyframe-easing')},{duration:project.timeline.duration});selectedKeyframeId=keyframes.find(item=>!before.has(item.id))?.id;update({timeline:{keyframes}},'已在播放头新增关键帧。');
+    const path=resolvedKeyframePath(),before=new Set(project.timeline.keyframes.map(item=>item.id)),keyframes=addKeyframe(project.timeline.keyframes,{path,time:app.previewTime(),value:keyframeValue(path,value('keyframe-value')),easing:value('keyframe-easing')},{duration:project.timeline.duration});selectedKeyframeId=keyframes.find(item=>!before.has(item.id))?.id;update({timeline:{keyframes}},'已在播放头新增关键帧。');
   }));
   $('keyframe-copy').addEventListener('click',()=>safe(()=>{if(!selectedKeyframe())throw new Error('请先选择关键帧。');const keyframes=copyKeyframe(project.timeline.keyframes,selectedKeyframeId,{timeOffset:.1},{duration:project.timeline.duration});selectedKeyframeId=keyframes.find(item=>!project.timeline.keyframes.some(old=>old.id===item.id))?.id;update({timeline:{keyframes}},'关键帧已复制。');}));
   $('keyframe-delete').addEventListener('click',()=>safe(()=>{if(!selectedKeyframe())throw new Error('请先选择关键帧。');const keyframes=removeKeyframe(project.timeline.keyframes,selectedKeyframeId,{duration:project.timeline.duration});selectedKeyframeId=null;update({timeline:{keyframes}},'关键帧已删除。');}));
@@ -192,19 +217,19 @@ export async function initStudioFeatures(app=window.ReplicaApp){
   function renderBatch(){const host=$('batch-list');host.replaceChildren();for(const task of queue.list()){const row=document.createElement('div');row.className='batch-item';const label=document.createElement('span');label.textContent=`${task.label||task.id} · ${task.status}${task.error?` · ${task.error}`:''}`;const progress=document.createElement('progress');progress.className='batch-progress';progress.max=1;progress.value=task.progress;row.append(label,progress);host.append(row);}}
   const enqueueProject=(source,label)=>queue.addTask(createBatchExportInput(source,{audioBuffer:source.audio.source==='custom'?app.getCustomAudioBuffer?.()??null:null}),{label,fileNameTemplate:value('batch-filename'),metadata:{label,value:source.options.find(item=>item.id===source.preview.selectedId)?.value??source.options[0]?.value}});
   $('batch-add').onclick=()=>safe(()=>{refreshProject();const label=project.options.find(item=>item.id===project.preview.selectedId)?.label??project.meta.name;enqueueProject(project,label);report('已将当前项目加入批量队列。');});
-  $('batch-add-variants').onclick=()=>safe(()=>{refreshProject();const lines=value('batch-variants').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);if(!lines.length)throw new Error('请输入至少一行“标签|数字”。');const selectedId=project.preview.selectedId;for(const [index,line]of lines.entries()){const split=line.indexOf('|');if(split<1)throw new Error(`第 ${index+1} 行需使用“标签|数字”格式。`);const label=line.slice(0,split).trim(),numberValue=line.slice(split+1).trim();if(!label||Array.from(label).length>12)throw new Error(`第 ${index+1} 行标签需为 1–12 个字符。`);if(!/^\d{1,4}$/.test(numberValue))throw new Error(`第 ${index+1} 行数字需为 1–4 位。`);const variant=structuredClone(project),option=variant.options.find(item=>item.id===selectedId);option.label=label;option.value=numberValue;enqueueProject(variant,label);}report(`已批量加入 ${lines.length} 个替换任务。`);});
+  $('batch-add-variants').onclick=()=>safe(()=>{refreshProject();const lines=value('batch-variants').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);if(!lines.length)throw new Error('请输入至少一行“标签|字母数字”。');const selectedId=project.preview.selectedId;for(const [index,line]of lines.entries()){const split=line.indexOf('|');if(split<1)throw new Error(`第 ${index+1} 行需使用“标签|字母数字”格式。`);const label=line.slice(0,split).trim(),numberValue=symbols.normalize(line.slice(split+1));if(!label||Array.from(label).length>12)throw new Error(`第 ${index+1} 行标签需为 1–12 个字符。`);if(!symbols.valid(numberValue))throw new Error(`第 ${index+1} 行需填写字母或数字，开头可加一个 -，总长 1–4 个字符。`);const variant=structuredClone(project),option=variant.options.find(item=>item.id===selectedId);option.label=label;option.value=numberValue;enqueueProject(variant,label);}report(`已批量加入 ${lines.length} 个替换任务。`);});
   $('batch-run').onclick=()=>safe(async()=>{await queue.run();report('批量队列已结束，可下载 ZIP。');});$('batch-cancel').onclick=()=>{queue.cancelAll();report('正在取消批量任务。');};$('batch-retry').onclick=()=>safe(async()=>{for(const task of queue.list())if(['failed','cancelled'].includes(task.status))queue.retryTask(task.id);await queue.run();});$('batch-zip').onclick=()=>safe(async()=>download(await queue.createZip(),'signal-batch.zip','application/zip'));
 
   function reflect(){
     project=app.getProject();$('display-mode').value=project.layout.mode;$('layout-mode').value=project.layout.grid;$('layout-spacing').value=project.layout.spacing;$('layout-page').value=project.layout.page+1;$('framing-mode').value=project.preview.framing;
     $('duration-total').value=project.timeline.duration;for(const [key,id]of Object.entries(stageIds))$(id).value=project.timeline.stages[key];$('timeline-zoom').value=project.timeline.zoom;renderKeyframes();
     renderThemePicker();for(const [target,fields]of Object.entries(fontFields))for(const [key,id]of Object.entries(fields))$(id).value=project.typography[target][key]??'';
-    $('audio-source').value=project.audio.source;$('audio-name').textContent=project.audio.source==='custom'?project.audio.name:project.audio.source==='original'?'原版 audio.wav':'无音轨';for(const [key,id]of Object.entries(audioFields)){const input=$(id),current=project.audio[key];if(input.type==='checkbox')input.checked=current;else input.value=current??'';}
+    $('audio-source').value=project.audio.source;$('audio-name').textContent=project.audio.source==='custom'?project.audio.name:project.audio.source==='original'?'原片音轨':'无音轨';for(const [key,id]of Object.entries(audioFields)){const input=$(id),current=project.audio[key];if(input.type==='checkbox')input.checked=current;else input.value=current??'';}
     for(const [key,id]of Object.entries(beatFields)){const input=$(id);if(input.type==='checkbox')input.checked=project.beat[key];else input.value=project.beat[key];}renderBeatMarkers();renderLayers();renderTemplates();
   }
   window.addEventListener('signal-project-change',event=>{project=event.detail.project;reflect();});
   window.addEventListener('pagehide',()=>queue.dispose(),{once:true});
-  if(location.hash.startsWith(SHARE_FRAGMENT_PREFIX))safe(()=>{app.setProject(decodeShareFragment(location.hash));refreshProject();report('已从分享链接载入项目配置；本地资源需要在本机重新选择。');});
+  if(location.hash.startsWith(SHARE_FRAGMENT_PREFIX))safe(()=>{app.setProject(decodeShareFragment(location.hash));refreshProject();report('分享预览不会覆盖本地草稿。要保留修改请导出配置，本地资源需重新选择。');});
   reflect();return{queue,refresh:reflect};
 }
 

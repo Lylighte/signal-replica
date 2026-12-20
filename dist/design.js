@@ -88,6 +88,7 @@ export function validateDesign(patch,current=DEFAULT_DESIGN){
     if(field.options){
       if(!field.options.some(option=>option.value===value))throw new Error(`${field.label}选项无效。`);
     }else if(typeof value!=='number'||!Number.isFinite(value)||(field.step>=1&&!Number.isInteger(value)))throw new Error(`${field.label}需为有效${field.step>=1?'整数':'数值'}。`);
+    if(key==='labelGlowStrength' && (value<0||value>4))throw new Error('选项光晕强度需在 0–4 之间。');
     result[key]=value;
   }
   return result;
