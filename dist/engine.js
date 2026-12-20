@@ -3,7 +3,7 @@ import * as symbols from './reel-symbols.js';
 import {APP_CONFIG,MOTION,REFERENCE_OFFSET} from './config.js';
 import {DEFAULT_DESIGN,validateDesign} from './design.js';
 import {ScreenCurve} from './screen-curve.js';
-import {createCanvasColorStyle} from './themes.js';
+import {createCanvasColorStyle,useReferenceScanlines} from './themes.js';
 import {SignalDistortion} from './signal-distortion.js';
 export const WIDTH=1920, HEIGHT=1080;
 export const VIEWPORTS=Object.freeze({
@@ -208,7 +208,7 @@ export class SignalRenderer {
   drawScanlines(output){
     const {scanLineStrength,scanLineSpacing,scanLineWidth}=this.design;
     const color=this.sceneStyle.theme?.scanlineColor;
-    if(scanLineWidth===1.5 && (!color||color==='rgba(0,0,0,0.09)'))return;
+    if(useReferenceScanlines(color,scanLineWidth))return;
     const key=JSON.stringify([color,scanLineStrength,scanLineSpacing,scanLineWidth]);
     if(this.scanlineKey!==key){
       this.scanlines??=makeCanvas(this.canvas.width,this.canvas.height);

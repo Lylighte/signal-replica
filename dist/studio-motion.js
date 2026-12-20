@@ -1,6 +1,7 @@
 import {SignalRenderer} from './signal-renderer.js';
 import {selection} from './selection.js';
 import {defaults} from './signal-settings.js';
+import {hasCustomGlow,useReferenceScanlines} from './themes.js';
 import * as effects from './reference-effects.js';
 /* Bridge the calibrated 960 x 720 animation to the Studio layout and
  * timeline. The same panel callback is used by preview and every export. */
@@ -38,7 +39,7 @@ function settings(owner,option) {
     brightness:clamp(d.numberBrightness*.5*d.centerBrightness,0,300),
     vignette:clamp((d.centerBrightness-d.edgeBrightness)*250,0,300),
     // The scene applies custom scanline colors once across all panels.
-    scan:theme.scanlineColor && theme.scanlineColor!=='rgba(0,0,0,0.09)' ? 0 : clamp(d.scanLineStrength*25/.09,0,150),
+    scan:useReferenceScanlines(theme.scanlineColor,d.scanLineWidth) ? clamp(d.scanLineStrength*25/.09,0,150) : 0,
     scanSpacing:clamp(Math.round(d.scanLineSpacing/3),1,24),
     grain:clamp(d.noiseStrength*25/.8,0,100),
     finalColumns:clamp(Math.round(d.finalColumns),1,10),
@@ -81,11 +82,8 @@ export function rollGrid(owner,panels,time){
   }
   if(f<95)return null;
   const {theme}=first;
-  // A normalized rgba() value may include spaces. Keep the original
-  // pass selection and only compare the color here for batch eligibility.
-  const {textColor='#e0e0e0',glowColor='rgba(255,255,255,0.85)'}=theme;
-  if(first.sceneBackground || first.textColor!=='#c8c8c8' || textColor!=='#e0e0e0' ||
-    typeof glowColor!=='string' || glowColor.replace(/\s/g,'')!=='rgba(255,255,255,0.85)')return null;
+  if(first.sceneBackground || first.textColor!=='#c8c8c8' || hasCustomGlow(theme.glowColor) ||
+    (theme.textColor && theme.textColor!=='#e0e0e0'))return null;
   const titles=panels.map(({option})=>optionText(option));
   const items=titles.map(text=>({...first,...text}));
   // Short and long titles have different falloff until the hold ends.

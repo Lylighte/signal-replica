@@ -9,7 +9,7 @@ import {createDefaultProject} from '../dist/project-model.js';
 import {createProjectRenderState} from '../dist/project-runtime.js';
 import {SignalRenderer} from '../dist/engine.js';
 import {panel} from '../dist/studio-motion.js';
-import {createCanvasColorStyle} from '../dist/themes.js';
+import {BUILTIN_THEME_BY_ID,createCanvasColorStyle} from '../dist/themes.js';
 import {createExportRenderer} from '../dist/render-export.js';
 
 globalThis.document={createElement:()=>createCanvas(1,1)};
@@ -78,6 +78,27 @@ test('subframe freeze is independent of seeking, the first exposure and the prev
     assert.ok(draw(session,frame+.5).equals(direct));
   }
 });
+test('the normalized original palette keeps the same exposure and scanlines as the preset',()=>{
+  const project=createDefaultProject({layout:{mode:'focus',selectedId:'at'},preview:{view:'single',selectedId:'at'}});
+  const canvas=createCanvas(1280,720),engine=new SignalRenderer(canvas);
+  const {glow,scanline}=BUILTIN_THEME_BY_ID.original.colors;
+  function render(f,colors){
+    const a=createProjectRenderState(project,f/30);
+    engine.setDesign({...a.design,screenCurve:'flat'});
+    engine.render(a.signalTime,a.options,a.view,a.selectedId,{...a.scene,theme:{...a.scene.theme,...colors}});
+    return Buffer.from(canvas.data());
+  }
+  try{
+    for(const f of [75,155,156,157,193,314,439]){
+      const reference=render(f,{glowColor:glow,scanlineColor:scanline});
+      assert.ok(render(f).equals(reference),'preset changed at Studio F'+f);
+    }
+    const normal=render(157);
+    assert.ok(!render(157,{glowColor:'rgba(255, 60, 60, 0.85)'}).equals(normal));
+    assert.ok(!render(157,{scanlineColor:'#00ff00'}).equals(normal));
+  }finally{engine.dispose();}
+});
+
 test('transparent panels never accumulate previous panels or previous renders',()=>{
   for(const backgroundColor of ['rgba(0,0,0,0)','rgba(60,90,120,0.5)']){
     const canvas=createCanvas(960,540);

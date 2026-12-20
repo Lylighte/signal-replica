@@ -248,3 +248,27 @@ test('grid playback batches moving masks and pause restores the exact frame',asy
     assert.equal(result.glError,0);
   }
 });
+
+test('AT at Studio F157 retains the negative gradient in the digits',async t=>{
+  const page=await studio(t);
+  const light=await page.evaluate(()=>{
+    const app=window.ReplicaApp;
+    app.setView('single','at');
+    app.setDesign({screenCurve:'flat'});
+    app.seek(157/30);
+    const canvas=document.getElementById('scene');
+    const ctx=canvas.getContext('2d');
+    // Sample small patches inside the strokes, away from antialiased edges.
+    const sample=(x,y)=>{
+      const k=canvas.height/720;
+      const left=Math.round(canvas.width/2+(x-480)*k)-5,top=Math.round(y*k)-5;
+      const data=ctx.getImageData(left,top,11,11).data;
+      let sum=0;
+      for(let i=0;i<data.length;i+=4)sum+=data[i];
+      return sum/121;
+    };
+    return {field:sample(475,136),one:sample(326,378),inside:sample(510,313),outside:sample(734,332)};
+  });
+  assert.ok(light.field>200 && light.field<225,JSON.stringify(light));
+  assert.ok(light.inside<20 && light.one>light.inside+8 && light.outside>light.one+15,JSON.stringify(light));
+});
