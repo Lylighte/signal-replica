@@ -138,8 +138,39 @@ function phaseLabel(frame=createProjectRenderState(state.project,previewTime(),{
 
   return getPhase(frame.signalTime,frame.design,Math.max(...active.map(option=>option.value.length)));
 }
-function draw(){
+const timeline=$('timeline');
+let scrubFrame=null;
+function syncTimeline(writeValue=true){
+  syncFrameNumber();$('current-time').textContent=previewTime().toFixed(2).padStart(5,'0');
+  if(writeValue)timeline.value=state.time;
+  const progress=state.time/projectDuration()*100;
+  timeline.style.background=`linear-gradient(to right,var(--accent) 0% ${progress}%,#35373b ${progress}% 100%)`;
+}
+function cancelScrub(){
+  if(scrubFrame!==null)cancelAnimationFrame(scrubFrame);
+  scrubFrame=null;
+}
+function flushScrub(){
+  if(scrubFrame===null)return;
+  cancelScrub();
+  syncAudioToProjectTime(state.time,false);
+  draw(false);
+}
+function scrub(){
+  // Chromium rounds range values to 15 significant digits. At the right
+  // edge this can put the native value just beyond the project duration.
+  const duration=projectDuration(),value=timeline.valueAsNumber;
+  if(!Number.isFinite(value))return;
+  if(state.playing)pause(false);
+  firstStill=false;
+  state.time=duration-value<=duration*Number.EPSILON*32?duration:Math.max(0,value);
+  syncTimeline(false);
+  updatePlayButton();
+  if(scrubFrame===null)scrubFrame=requestAnimationFrame(flushScrub);
+}
+function draw(syncControls=true){
   if(!state.ready)return;
+  if(syncControls)syncTimeline();
   const frame=createProjectRenderState(state.project,previewTime(),{images:layerImages});
   const effective=frame.design;
   const issue=previewIssue(effective);$('preview-status').textContent=issue;$('preview-status').hidden=!issue;
@@ -148,9 +179,6 @@ function draw(){
     const diagnostics=[...frame.layout.diagnostics.map(item=>item.message),...frame.assetIssues].join(' ');if(diagnostics){$('preview-status').textContent=diagnostics;$('preview-status').hidden=false;}
   }
   $('curve-status').hidden=renderer.curvatureSupported;
-  syncFrameNumber();$('current-time').textContent=previewTime().toFixed(2).padStart(5,'0');$('timeline').value=state.time;
-  const progress=state.time/projectDuration()*100;
-  $('timeline').style.background=`linear-gradient(to right,var(--accent) 0% ${progress}%,#35373b ${progress}% 100%)`;
   $('timeline').setAttribute('aria-valuetext',`${previewTime().toFixed(2)} 秒，${phaseLabel(frame)}`);
 }
 function updateSelect(){
@@ -235,7 +263,7 @@ function setAspect(aspect,framing=state.framing){
   $('aspect-note').textContent=`${aspect} · ${framing==='crop'?'居中裁剪':framing==='fit'?'自适应缩放':'智能重排'} · ${width} × ${height}`;$('aspect-note').hidden=aspect==='16:9'&&framing==='crop';rebuildPreviewRenderer();draw();emitProjectChange();return snapshot();
 }
 function applyProject(input,message='项目已更新。'){
-  const next=normalizeProject(input,{fallback:state.project});pause(false);
+  const next=normalizeProject(input,{fallback:state.project});cancelScrub();pause(false);
   if(next.audio.source==='custom'&&customAudioAsset&&next.audio.name&&next.audio.name!==customAudioAsset.metadata.name){releaseCurrentAudio();}
   state.project=next;state.options=next.options;state.design=next.design;state.view=next.preview.view;state.aspect=next.preview.aspect;state.framing=next.preview.framing;state.selectedId=next.preview.selectedId;state.time=Math.min(state.time,next.timeline.duration);
   if(state.source.mode==='custom'){customDraft=structuredClone(next.options);saveCustomOptions(customDraft);}
@@ -396,7 +424,7 @@ let firstStill=true;
 function seek(time){
   firstStill=false;
   if(typeof time!=='number'||!Number.isFinite(time)||time<0||time>projectDuration())throw new Error(`时间需在 0–${projectDuration()} 秒之间。`);
-  pause(false);state.time=time;syncAudioToProjectTime(time,false);draw();updatePlayButton();return snapshot();
+  cancelScrub();pause(false);state.time=time;syncAudioToProjectTime(time,false);draw();updatePlayButton();return snapshot();
 }
 function previewAudioState(time){
   const settings=state.project.audio;if(settings.source==='none'||settings.muted||settings.volume===0)return{active:false,sourceTime:null,gain:0};
@@ -426,7 +454,9 @@ function frame(now){
   if(state.time>=projectDuration()){pause();return;}raf=requestAnimationFrame(frame);
 }
 async function play(){
-  if(!state.ready||state.playing)return;if(firstStill||state.time>=projectDuration())state.time=0;firstStill=false;
+  if(!state.ready||state.playing)return;
+  cancelScrub();
+  if(firstStill||state.time>=projectDuration())state.time=0;firstStill=false;
   timeStart=state.time;clockStart=performance.now();state.playing=true;
   if(state.sound){syncAudioToProjectTime(state.time,false);try{if(previewAudioState(state.time).active)await audio.play();}catch{state.sound=false;updateSoundButton();announce('音频暂时无法播放，画面仍可预览。');}}
   if(!state.playing)return;updatePlayButton();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);
@@ -466,7 +496,9 @@ $('add-option').onclick=()=>{
 $('reset').onclick=()=>{if(state.source.mode==='preset')setOptionSource({mode:'preset',presetId:PRESETS[0].id});else{customDraft=structuredClone(defaultCustomOptions);replaceOptions(defaultCustomOptions);if(canSaveDraft())try{localStorage.removeItem(OPTION_STORAGE_KEY);}catch{}}announce('已恢复默认内容。');};
 $('preset-select').replaceChildren(...PRESETS.map(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;return o;}));$('preset-select').onchange=e=>setOptionSource({mode:'preset',presetId:e.target.value});
 $('play').onclick=()=>state.playing?pause():void play();$('restart').onclick=()=>{seek(0);void play();};$('still').onclick=()=>seek(APP_CONFIG.stillTime);
-$('timeline').addEventListener('input',e=>seek(Number(e.target.value)));$('sound').onclick=toggleSound;
+timeline.addEventListener('input',scrub);
+for(const event of ['change','pointercancel','blur'])timeline.addEventListener(event,flushScrub);
+$('sound').onclick=toggleSound;
 $('fullscreen').onclick=async()=>{try{await $('stage').requestFullscreen();}catch{announce('当前浏览器未允许全屏。');}};$('exit-fullscreen').onclick=()=>document.exitFullscreen();
 document.addEventListener('fullscreenchange',()=>{$('exit-fullscreen').hidden=!document.fullscreenElement;});
 document.addEventListener('keydown',e=>{
