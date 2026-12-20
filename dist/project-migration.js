@@ -7,7 +7,7 @@ import {createDefaultProject} from './project-model.js';
 // Legacy titles sometimes include a non-reel caption before the digits.
 // Never discard a valid letter, digit, leading zero or sign to make it fit.
 function legacyValue(raw,key){
-  const value=normalize(raw).replace(/[^A-Za-z0-9-]/g,'');
+  const value=normalize(raw).replace(/^\p{Script=Han}+/u,'');
   if(!valid(value))throw new Error(key+' 的旧标题不能无损转换，请先改为 1–4 个字符，负号仅限开头。');
   return value;
 }
@@ -39,7 +39,7 @@ export function legacyProject(data) {
   };
   return createDefaultProject({options,design,preview:{view:old.view,selectedId,aspect,framing:'crop'},
     layout:{mode:old.view==='grid'?'grid':'focus',selectedId,aspect,framing:'crop',order:options.map(o=>o.id)},
-    audio:{source:c.audioMode==='silent'?'none':'original',volume:c.volume/100}});
+    audio:{source:c.audioMode==='silent'?'none':c.audioMode,volume:c.volume/100}});
 }
 export function migratePress(design){
   return design.pressStart===61/30 ? {...design,pressStart:DEFAULT_DESIGN.pressStart} : design;

@@ -1,5 +1,5 @@
 import {PreviewShutter} from './preview-shutter.js';
-import {hasCustomGlow} from './themes.js';
+import {hasCustomGlow,solidChannels} from './themes.js';
 import * as motion from './motion-data.js';
 import {MAX_CHARS, displayText, magnitude, alphabet, symbolAt} from './reel-symbols.js';
 import {drawBlackLevel} from './selection.js';
@@ -248,9 +248,13 @@ class SignalRenderer {
     }
     this.lighting=null;
   }
+  releaseGlyph(sprite){
+    if(sprite.sum)this.previewShutter?.release(sprite.sum);
+    if(sprite.halo?.sum)this.previewShutter?.release(sprite.halo.sum);
+  }
   setDesign(c) {
     const glowRadius=c.glowRadius??17;
-    this.separateGlow=hasCustomGlow(c.theme?.glowColor);
+    this.separateGlow=!c.sharedGlow && hasCustomGlow(c.theme?.glowColor);
     // A keyframed label must not invalidate the far more expensive reel masks.
     const fonts=c.fonts??{};
     const numberKey=JSON.stringify([this.separateGlow,!!c.studio,c.fontStyle,c.numberWeight,
@@ -258,7 +262,10 @@ class SignalRenderer {
       c.studio?.scanStrength,c.studio?.scanSpacing]);
     const labelKey=JSON.stringify([this.separateGlow,!!c.studio,c.labelWeight,fonts.textFamily,
       fonts.textStroke,fonts.textLetterSpacing,c.studio?c.labelGlow:c.glow,c.labelRadius]);
-    if(numberKey!==this.numberKey)this.glyphs.clear();
+    if(numberKey!==this.numberKey){
+      for(const sprite of this.glyphs.values())this.releaseGlyph(sprite);
+      this.glyphs.clear();
+    }
     if(labelKey!==this.labelKey)this.labels.clear();
     this.numberKey=numberKey;this.labelKey=labelKey;
     this.type=c;this.glowRadius=glowRadius;this.glow=c.glow;this.fontStyle=c.fontStyle;
@@ -297,7 +304,11 @@ class SignalRenderer {
     if(pool.has(value))return pool.get(value);
     // A single grid may roll all 62 symbols plus a stationary minus.
     // Keep that entire working set. Labels have a separate bounded cache.
-    if(pool.size>=(label?64:63))pool.delete(pool.keys().next().value);
+    if(pool.size>=(label?64:63)){
+      const oldest=pool.keys().next().value;
+      this.releaseGlyph(pool.get(oldest));
+      pool.delete(oldest);
+    }
     const c=this.type, fonts=c.fonts??{};
     const family=label ? fonts.textFamily||'Saira' : fonts.numberFamily||(this.fontStyle==='mono'?'Consolas':this.fontStyle==='condensed'?'Impact':'Saira');
     const weight=label?c.labelWeight??400:c.numberWeight??900;
@@ -541,7 +552,7 @@ class SignalRenderer {
       // at rest. Fade adjacent rows with each reel's travel, including their
       // glow. Use unwrapped travel so later revolutions never pulse.
       const travel=Math.abs(steps+(H/2-centerY)/pitch);
-      const neighborAlpha=compact ? smooth((travel-.07)/.10) : 1;
+      const neighborAlpha=compact || pitchScale<1 ? smooth((travel-.07)/.10) : 1;
       for(let j=-radius;j<=radius;j++){
         const alpha=column.alpha*reveal*(j===0 ? 1 : neighborAlpha);
         if(alpha<=0)continue;
@@ -555,6 +566,10 @@ class SignalRenderer {
         if(single) sx=Math.min(sx,540/sprite.inkW);
         if(compact) sx=Math.min(sx,cell*1.03*(column.heightScale??1)/sprite.inkW);
         if(c.studio)sx=lerp(sx,(standard?sx:.789*size*width)*c.studio.finalWidth/.6,shift);
+        if(standard && /[A-Za-z]/.test(text)){
+          const spacing=lerp(287*gap*(column.heightScale??1),c.finalGap??229,shift);
+          sx=Math.min(sx,.94*spacing/sprite.inkW);
+        }
         sx*=bodyScale;
         const cx=480+(x-480)*bodyScale+bodyShift+(text==='1'?-15:0)*sx;
         const cy=text==='1' ? y-3*sy*smooth((f-161)/14)*(1-smooth((f-202)/22)) : y;
@@ -657,9 +672,11 @@ class SignalRenderer {
     // A unipolar black overlay needs headroom to keep the same mean
     // exposure as the static scan lines (2.1% loss at default strength).
     const compensation=(1-.021*lines)/(1-depth);
-    const level=lerp(1.08,peak/194,open)*(c.brightness??100)/100*compensation;
-    const solid=/^#[a-f0-9]{6}$/i.test(c.textColor);
-    const rgb=[1,3,5].map(i=>clamp(Math.round((solid?parseInt(c.textColor.slice(i,i+2),16):200)*level),0,255));
+    const exposure=lerp(1.08,peak/194,open)*compensation;
+    const level=exposure*(c.brightness??100)/100;
+    const channels=c.textColor==='#c8c8c8'?[200,200,200,1]:solidChannels(c.textColor);
+    const solid=channels?.[3]===1 && !this.separateGlow;
+    const rgb=(channels??[200,200,200]).slice(0,3).map(v=>clamp(Math.round(v*level),0,255));
     const light=ctx.createRadialGradient(480,360,0,480,360,600);
     // The four captures fall from ~209 at the centre to ~150 at 250px
     // during the hold. Keep the extra edge light for longer titles only.
@@ -674,14 +691,14 @@ class SignalRenderer {
       const value=clamp(lerp(1,base,(c.vignette??100)/100),.02,1);
       light.addColorStop(i/24,'rgba('+rgb.join(',')+','+value+')');
     }
-    if(!this.realtime)return {light,solid,texture,depth};
+    if(!this.realtime)return {light,solid,texture,depth,level,exposure};
     const mask=cached?.mask??makeCanvas(this.frame.width,this.frame.height);
     const pixels=mask.getContext('2d');
     pixels.setTransform(this.ratio,0,0,this.ratio,0,0);
     pixels.clearRect(0,0,W,H);
     pixels.fillStyle=light;
     pixels.fillRect(0,0,W,H);
-    return this.lighting={mask,solid,texture,depth,longTitle,design:c.studio,theme:c.theme,f};
+    return this.lighting={mask,solid,texture,depth,level,exposure,longTitle,design:c.studio,theme:c.theme,f};
   }
   // During playback, a grid with the original palette can
   // composite the panels together. All the sharp glyphs go to one canvas,
@@ -743,9 +760,45 @@ class SignalRenderer {
       target.drawImage(sheet,index%cols*w,Math.floor(index/cols)*h,w,h,0,0,width,height);
     };
   }
+  // Apply the aperture once to the combined ink and halo. Lighting the
+  // layers separately lets the glow fill in the falloff near the edges.
+  paintGroup({mask,light},color,level,draw,combined=false){
+    const ctx=this.work;
+    const tint=(value,gain)=>{
+      ctx.save();
+      ctx.globalCompositeOperation='source-in';
+      ctx.fillStyle=this.paint(ctx,value,'#c8c8c8',{x:0,y:0,width:W,height:H,level:gain});
+      ctx.fillRect(0,0,W,H);
+      ctx.restore();
+    };
+    if(this.separateGlow){
+      ctx.clearRect(0,0,W,H);
+      this.haloPass=true;
+      try{draw();}finally{this.haloPass=false;}
+      tint(this.type.theme.glowColor,level*200/255);
+      if(this.haloLayer?.width!==this.frame.width || this.haloLayer?.height!==this.frame.height)
+        this.haloLayer=makeCanvas(this.frame.width,this.frame.height);
+      const halo=this.haloLayer.getContext('2d');
+      halo.globalCompositeOperation='copy';
+      halo.drawImage(this.frame,0,0);
+    }
+    ctx.clearRect(0,0,W,H);
+    draw();
+    if(!combined && this.paint)tint(color,level);
+    ctx.save();
+    if(this.separateGlow){
+      ctx.globalCompositeOperation='destination-over';
+      ctx.drawImage(this.haloLayer,0,0,W,H);
+    }
+    ctx.globalCompositeOperation=combined || !this.paint?'source-in':'destination-in';
+    if(mask)ctx.drawImage(mask,0,0,W,H);
+    else {ctx.fillStyle=light;ctx.fillRect(0,0,W,H);}
+    ctx.restore();
+    this.ctx.drawImage(this.frame,0,0,W,H);
+  }
   render(f,c) {
     this.setDesign(c);
-    const ctx=this.work,out=this.ctx;
+    const out=this.ctx;
     out.fillStyle=f>=455 && c.bgColor==='#010101'?'#000':
       this.paint?this.paint(out,c.bgColor,'#010101',{x:0,y:0,width:W,height:H}):c.bgColor;
     out.clearRect(0,0,W,H);
@@ -753,7 +806,7 @@ class SignalRenderer {
     // Fade the menu's black level into the long-exposure pass.
     if(f<350)drawBlackLevel(out,c,1-smooth((f-310)/40));
     if(f>=455) {
-      if(f<457 && c.flash>0) {
+      if(f<457 && c.glitch!==0 && c.flash>0) {
         const rim=out.createRadialGradient(480,360,504,480,360,604);
         // Both frames keep the very corners lit as the centre blacks out.
         const intensity=lerp(.57,.55,clamp(f-455))*c.flash/65;
@@ -764,39 +817,17 @@ class SignalRenderer {
       }
       return;
     }
-    ctx.clearRect(0,0,W,H);
-    if(this.separateGlow){
-      this.haloPass=true;
-      try{this.drawReels(f,c);this.drawLabels(f,c);}finally{this.haloPass=false;}
-      ctx.save();ctx.globalCompositeOperation='source-in';
-      ctx.fillStyle=this.paint(ctx,c.theme.glowColor,'white',{x:0,y:0,width:W,height:H});
-      ctx.fillRect(0,0,W,H);ctx.restore();
-      out.drawImage(this.frame,0,0,W,H);
-      ctx.clearRect(0,0,W,H);
-    }
-    this.drawReels(f,c);
-    const separateLabels=this.paint && c.theme?.textColor &&
-      (c.theme.textColor!=='#e0e0e0' || c.textColor!=='#c8c8c8' || this.separateGlow);
-    if(!separateLabels)this.drawLabels(f,c);
-    const {light,mask,solid,depth,texture}=this.panelLighting(f,c);
-    ctx.save();
-    ctx.globalCompositeOperation='source-in';
-    if(mask)ctx.drawImage(mask,0,0,W,H);
-    else {ctx.fillStyle=light;ctx.fillRect(0,0,W,H);}
-    if(!solid && this.paint){
-      ctx.globalCompositeOperation='source-atop';
-      ctx.fillStyle=this.paint(ctx,c.textColor,'#c8c8c8',{x:0,y:0,width:W,height:H});
-      ctx.fillRect(0,0,W,H);
-    }
-    ctx.restore();
-    out.drawImage(this.frame,0,0,W,H);
-    if(separateLabels && f<455){
-      ctx.clearRect(0,0,W,H);
-      this.drawLabels(f,c);
-      ctx.save();ctx.globalCompositeOperation='source-in';
-      ctx.fillStyle=this.paint(ctx,c.theme.textColor,'#e0e0e0',{x:0,y:0,width:W,height:H});
-      ctx.fillRect(0,0,W,H);ctx.restore();
-      out.drawImage(this.frame,0,0,W,H);
+    const lighting=this.panelLighting(f,c);
+    const {depth,texture,level,exposure}=lighting;
+    const separateLabels=c.brightness!==100 || (this.paint && c.theme?.textColor &&
+      (c.theme.textColor!=='#e0e0e0' || c.textColor!=='#c8c8c8'));
+    this.paintGroup(lighting,c.textColor,level,()=>{
+      this.drawReels(f,c);
+      if(!separateLabels)this.drawLabels(f,c);
+    },lighting.solid);
+    if(separateLabels && labelExit(f,c).frame<=321){
+      const color=c.theme?.textColor;
+      this.paintGroup(lighting,color && color!=='#e0e0e0'?color:'#c8c8c8',exposure,()=>this.drawLabels(f,c));
     }
     if(c.sceneBackground){out.save();out.globalCompositeOperation='source-atop';}
     if(c.grain && texture>0){

@@ -136,6 +136,16 @@ test('startup preserves malformed drafts, invalid input is reported without trun
   assert.equal(result.original,result.value);
   assert.equal(result.invalid,'true');
   assert.equal(result.saved,'{invalid');
+  const recovered=await page.evaluate(key=>{
+    const app=ReplicaApp,warning=document.getElementById('draft-warning');
+    app.setDesign({numberBrightness:145});
+    try{app.importSettings('{bad');}catch{}
+    const protectedDraft=!warning.hidden && localStorage.getItem(key)==='{invalid';
+    app.importSettings(app.exportSettings());
+    app.setDesign({numberBrightness:162});
+    return {protectedDraft,resumed:warning.hidden,saved:JSON.parse(localStorage.getItem(key)).design.numberBrightness};
+  },key);
+  assert.deepEqual(recovered,{protectedDraft:true,resumed:true,saved:162});
 });
 
 test('real browser canvas reproduces a held frame at 120 fps after out-of-order seeks',async t=>{
@@ -251,7 +261,7 @@ test('grid playback batches moving masks and pause restores the exact frame',asy
 
 test('AT at Studio F157 retains the negative gradient in the digits',async t=>{
   const page=await studio(t);
-  const light=await page.evaluate(()=>{
+  const readings=await page.evaluate(()=>{
     const app=window.ReplicaApp;
     app.setView('single','at');
     app.setDesign({screenCurve:'flat'});
@@ -267,8 +277,38 @@ test('AT at Studio F157 retains the negative gradient in the digits',async t=>{
       for(let i=0;i<data.length;i+=4)sum+=data[i];
       return sum/121;
     };
-    return {field:sample(475,136),one:sample(326,378),inside:sample(510,313),outside:sample(734,332)};
+    const measure=()=>({field:sample(475,136),one:sample(326,378),inside:sample(510,313),outside:sample(734,332)});
+    const readings=[measure()];
+    for(const glow of ['rgba(255,255,255,0.84)','rgba(255,180,80,0.84)']){
+      app.updateProject({theme:{colors:{glow}}});
+      readings.push(measure());
+    }
+    return readings;
   });
-  assert.ok(light.field>200 && light.field<225,JSON.stringify(light));
-  assert.ok(light.inside<20 && light.one>light.inside+8 && light.outside>light.one+15,JSON.stringify(light));
+  for(const light of readings){
+    assert.ok(light.field>200 && light.field<225,JSON.stringify(light));
+    assert.ok(light.inside<20 && light.one>light.inside+8 && light.outside>light.one+15,JSON.stringify(light));
+  }
+});
+
+test('preset playback releases its own file and restores the custom buffer and URL',async t=>{
+  const page=await studio(t);
+  const result=await page.evaluate(async()=>{
+    const app=ReplicaApp,player=document.getElementById('soundtrack');
+    const bytes=await (await fetch('./assets/audio.wav')).arrayBuffer();
+    const load=name=>app.setCustomAudioFile(new File([bytes],name,{type:'audio/wav'}));
+    await load('A.wav');
+    const buffer=app.getCustomAudioBuffer(),url=player.src;
+    app.setOptionSource({mode:'preset',presetId:'ez-zero'});
+    await load('B.wav');
+    const changed=app.getCustomAudioBuffer()!==buffer;
+    app.setOptionSource({mode:'custom'});
+    const restored=app.getCustomAudioBuffer()===buffer && player.src===url && (await fetch(url)).ok;
+    app.importSettings(JSON.stringify({version:2,keys:['AT'],presets:{AT:{mainText:'18',audioMode:'custom'}}}));
+    return {changed,restored,source:app.getProject().audio.source,missing:!app.getCustomAudioBuffer(),
+      prompt:document.getElementById('audio-name').textContent};
+  });
+  assert.ok(result.changed && result.restored && result.missing);
+  assert.equal(result.source,'custom');
+  assert.match(result.prompt,/重新选择/);
 });

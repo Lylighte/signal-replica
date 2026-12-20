@@ -34,11 +34,12 @@ test('option and keyframe text share one normalization and length policy',()=>{
 test('migration never silently chops a valid character or changes a signed number',()=>{
   const old=mainText=>legacyProject({version:2,keys:['AT'],presets:{AT:{mainText}}}).options[0].value;
   assert.equal(old('你好2026'),'2026');
+  assert.equal(legacyProject({version:2,keys:['AT'],presets:{AT:{audioMode:'custom'}}}).audio.source,'custom');
   const labeled=leftText=>legacyProject({version:2,keys:['AT'],presets:{AT:{leftText}}});
   assert.throws(()=>labeled('A'.repeat(21)));
   assert.equal(labeled('🎵'.repeat(20)).options[0].leftText,'🎵'.repeat(20));
   assert.equal(old('−Ａz７'),'-Az7');
-  for(const raw of ['-1234','ABCDE','00001','-0001','-','ABC!DE','--12'])assert.throws(()=>old(raw),/无损/);
+  for(const raw of ['-1234','ABCDE','00001','-0001','-','ABC!DE','--12','12.5','1+2','1,2','A!B'])assert.throws(()=>old(raw),/无损/);
 });
 
 test('out-of-bounds label intensity cannot reach a render loop, including via keyframes',()=>{
@@ -149,7 +150,16 @@ test('all 62 symbols and the minus stay resident across two mixed-alphabet passe
   assert.notEqual(renderer.glyph('<EZ',true)===label,true);
   alphabet.forEach((ch,i)=>assert.ok(renderer.glyph(ch)===first[i]));
   const changedLabel=renderer.glyph('<EZ',true);
+  const released=[];
+  renderer.previewShutter={release:sum=>released.push(sum)};
+  const oldest=renderer.glyphs.values().next().value;
+  oldest.sum=new Uint32Array(1);
+  renderer.glyph('extra');
+  assert.equal(released[0],oldest.sum);
+  const remaining=renderer.glyphs.values().next().value;
+  remaining.sum=new Uint32Array(2);
   renderer.setDesign({...renderer.type,numberWeight:800});
+  assert.ok(released.includes(remaining.sum));
   assert.ok(renderer.glyph('<EZ',true)===changedLabel);
   assert.ok(renderer.glyph('1')!==first[1]);
 });
@@ -195,4 +205,74 @@ test('grid playback falls back without WebGL and cannot alter paused or single r
     assert.equal(engine.realtimeGrid,false);
     assert.ok(render(false).equals(reference));
   }finally{engine.dispose();}
+});
+
+// Studio's first 64 frames precede the calibrated panel clock.
+const pixel=(data,x,y)=>data[4*(960*y+x)];
+const at={id:'at',label:'AT',value:'18'};
+test('F193 separates wide letters, masks idle neighbors and leaves labels independently lit',()=>{
+  const session=owner();
+  session.design.numberGlowStrength=0;
+  for(const value of ['WW','MM','ww','mm']){
+    const data=draw(session,193-64,{...at,value});
+    for(let y=240;y<480;y+=4){
+      for(let x=470;x<=475;x++)assert.ok(pixel(data,x,y)<30,value+' at '+x+','+y);
+    }
+  }
+  session.design.rowPitch=200;
+  for(const value of ['8','18','123','1234']){
+    const data=draw(session,193-64,{...at,value});
+    for(let x=100;x<860;x+=5)for(const y of [24,64,656,696])assert.ok(pixel(data,x,y)<30,value);
+  }
+  session.design.numberBrightness=0;
+  const data=draw(session,193-64,at);
+  assert.ok(pixel(data,326,378)<10);
+  assert.ok(data.some((v,i)=>i%4===0 && i/4%960<180 && v>80));
+});
+
+test('F414 custom white glow retains calibrated edge exposure',()=>{
+  const session=owner(),normal=draw(session,414-64,at);
+  session.sceneStyle.theme={glowColor:'rgba(255,255,255,0.84)'};
+  const custom=draw(session,414-64,at);
+  let delta=0,count=0;
+  for(let y=0;y<720;y+=4)for(let x=0;x<960;x+=4){
+    if(x>=160 && x<800)continue;
+    delta+=Math.abs(pixel(custom,x,y)-pixel(normal,x,y));
+    count++;
+  }
+  assert.ok(delta/count<3);
+});
+
+test('actual panel lighting scales all color stops and retains transparent red without gray',()=>{
+  const session=owner();
+  session.design.numberGlowStrength=0;
+  function render(numberColor,brightness=200){
+    session.design.numberBrightness=brightness;
+    session.sceneStyle.theme={numberColor};
+    return draw(session,129,at);
+  }
+  assert.ok(render('#f48').equals(render('#ff4488')));
+  for(const color of ['#f48','rgb(255,68,136)',...['rgb','cyber-neon'].map(id=>BUILTIN_THEME_BY_ID[id].colors.number)]){
+    assert.ok(pixel(render(color),326,378)>pixel(render(color,60),326,378)*2,color);
+  }
+  const translucent=render('rgba(255,0,0,0.5)'),offset=4*(378*960+326);
+  assert.ok(translucent[offset]>30 && translucent[offset]<150);
+  assert.ok(translucent[offset+1]<10 && translucent[offset+2]<10);
+});
+
+test('zero effect controls suppress inversion, wash, custom scanlines and unrelated shake',()=>{
+  const session=owner();
+  session.design.glitchStrength=0;
+  for(const frame of [74,93,94,455])assert.ok(pixel(draw(session,frame,at),85,135)<20);
+  const canvas=createCanvas(960,540),renderer=new SignalRenderer(canvas);
+  const render=patch=>{
+    renderer.setDesign({...DEFAULT_DESIGN,screenCurve:'flat',scanLineStrength:0,...patch});
+    renderer.render(7.58,[at],'single','at',{theme:{scanlineColor:'rgba(0,0,0,0.09)'}});
+    return Buffer.from(canvas.data());
+  };
+  try{
+    const normal=render({});
+    assert.ok(render({chromaticStrength:0}).equals(normal));
+    assert.ok(render({scanLineWidth:3}).equals(normal));
+  }finally{renderer.dispose();}
 });

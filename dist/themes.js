@@ -169,15 +169,44 @@ export function isValidColorValue(value,options){
   try{validateColorValue(value,options);return true;}catch{return false;}
 }
 
-export function createCanvasColorStyle(context,value,{x=0,y=0,width=1,height=1}={}){
+export function solidChannels(value){
+  const parsed=parseSolidColor(value);
+  if(!parsed)return null;
+  let channels=parsed.channels;
+  if(!channels){
+    const hex=parsed.value.slice(1);
+    const expanded=hex.length<=4?Array.from(hex,ch=>ch+ch).join(''):hex;
+    channels=expanded.match(/../g).map(pair=>parseInt(pair,16));
+    channels[3]=(channels[3]??255)/255;
+  }
+  return channels;
+}
+
+// White glow on the original ink can share the calibrated shutter.
+export function whiteAlpha(value){
+  if(value===original.glow || value===defaultGlow)return .85;
+  const channels=solidChannels(value);
+  if(!channels)return null;
+  const [r,g,b,a]=channels;
+  return r===255 && g===255 && b===255?a:null;
+}
+// Scale RGB before compositing so translucent stops retain their own alpha.
+function exposeColor(value,level){
+  if(level===1)return value;
+  const channels=solidChannels(value);
+  const rgb=channels.slice(0,3).map(v=>Math.max(0,Math.min(255,Math.round(v*level))));
+  return 'rgba('+rgb.join(',')+','+channels[3]+')';
+}
+
+export function createCanvasColorStyle(context,value,{x=0,y=0,width=1,height=1,level=1}={}){
   const normalized=validateColorValue(value),parsed=parseLinearGradient(normalized);
-  if(!parsed)return normalized;
+  if(!parsed)return exposeColor(normalized,level);
   if(!context||typeof context.createLinearGradient!=='function')throw new Error('当前 Canvas 环境不支持线性渐变。');
   for(const [label,number]of Object.entries({x,y,width,height}))if(!Number.isFinite(number)||(label==='width'||label==='height')&&number<=0)throw new Error('Canvas 渐变范围无效。');
   const radians=parsed.angle*Math.PI/180,dx=Math.sin(radians),dy=-Math.cos(radians);
   const centerX=x+width/2,centerY=y+height/2,extent=Math.abs(dx)*width/2+Math.abs(dy)*height/2;
   const gradient=context.createLinearGradient(centerX-dx*extent,centerY-dy*extent,centerX+dx*extent,centerY+dy*extent);
-  for(const stop of parsed.stops)gradient.addColorStop(stop.position,stop.color);
+  for(const stop of parsed.stops)gradient.addColorStop(stop.position,exposeColor(stop.color,level));
   return gradient;
 }
 

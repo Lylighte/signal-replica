@@ -208,7 +208,7 @@ export class SignalRenderer {
   drawScanlines(output){
     const {scanLineStrength,scanLineSpacing,scanLineWidth}=this.design;
     const color=this.sceneStyle.theme?.scanlineColor;
-    if(useReferenceScanlines(color,scanLineWidth))return;
+    if(!scanLineStrength || useReferenceScanlines(color,scanLineWidth))return;
     const key=JSON.stringify([color,scanLineStrength,scanLineSpacing,scanLineWidth]);
     if(this.scanlineKey!==key){
       this.scanlines??=makeCanvas(this.canvas.width,this.canvas.height);
@@ -296,7 +296,8 @@ export class SignalRenderer {
     this.drawScanlines(output);
     if(typeof scene.drawLayers==='function')scene.drawLayers({ctx:output,time,pixelWidth:this.canvas.width,pixelHeight:this.canvas.height,mapping:this.mapping});
     const flash=clamp(Number(effect.flash)||0,0,1);if(flash){output.fillStyle=`rgba(255,255,255,${flash*.42})`;output.fillRect(0,0,this.canvas.width,this.canvas.height);}
-    if(motion.useDistortion(design))this.signalDistortion.apply(this.canvas,output,t,design,entranceGlitch,this.pixelScale);
+    const distortion=motion.distortionSettings(design);
+    if(distortion)this.signalDistortion.apply(this.canvas,output,t,distortion,entranceGlitch,this.pixelScale);
     if(t>MOTION.fadeStart){output.fillStyle=`rgba(0,0,0,${smooth((t-MOTION.fadeStart)/.12)})`;output.fillRect(0,0,this.canvas.width,this.canvas.height);}
     this.curvatureSupported=design.screenCurve!=='curved'||this.screenCurve.apply(this.canvas,output,design.screenCurvature);
   }
