@@ -37,12 +37,12 @@ const tracks = [
     [354,39.319],[358,46.898],[364,61.2],[372,86.1],[380,117.2]
   ], [
     [309,.46],[315,.65],[318,.74],[320,.85],[323,1.03],[326,1.32],
-    [329,1.732],[332,2.229],[336,3.038],[340,4.054],[344,5.34],[348,6.933],
-    [352,8.819],[356,11.072],[360,13.794],[364,17.01],[368,20.974],
+    [329,1.732],[332,2.229],[336,3.038],[340,4.054],[344,5.34],[348,6.912],
+    [352,8.808],[354,9.86],[356,11.072],[360,13.78],[364,17.01],[367,19.84],[369,21.985],
     [372,25.539],[376,31.216],[380,37.84]
   ], [
     [343,.43],[350,.73],[354,.99],[358,1.49],[361,2.0],[364,2.69],
-    [367,3.50],[370,4.53],[373,5.73],[376,7.18],[380,9.46]
+    [367,3.50],[369,4.12],[370,4.53],[373,5.71],[376,7.18],[380,9.46]
   ]
 ];
 // [frame, unit centre, column spacing, glyph width relative to rest]
@@ -92,6 +92,7 @@ function curve(keys, frame, field = 1) {
 // Past the last measured key, continue with its exact tangent. Each reel
 // accelerates to a different cruise speed in rows per frame. Fractional
 // speeds keep the row edges moving at 30 Hz, even during the final flash.
+const fifthLead = [[0,0],[3,.30],[6,.72],[9,1.33],[12,1.65],[20,.8],[30,0]];
 const cruise = [5.31, 6.23, 5.39, 4.27, 3.36];
 function reelState(place, frame) {
   const keys = tracks[place];
@@ -105,8 +106,10 @@ function reelState(place, frame) {
   const ramp = duration*u*u*u*(1-u/2) + Math.max(0,dt-duration);
   const delta = cruise[place]-speed;
   const velocity = speed + delta*u*u*(3-2*u);
+  // The fifth reel catches up sooner, while its glyphs are still visible.
+  const lead=place===4 ? curve(fifthLead,dt) : 0;
   return {
-    phase: phase + speed*dt + delta*ramp,
+    phase: phase + speed*dt + delta*ramp + lead,
     blur: curve(shutters[place],end)*velocity/speed
   };
 }
@@ -120,7 +123,19 @@ function clock(frame,place,design){
   return 164+Math.max(0,elapsed+(change*ramp-delay+6.7*30-ramp)*
     (1-Math.exp(-elapsed/ramp))*Math.min(1,place*.7));
 }
-function sample(preset, frame, rollSpeed = 1, design) {
+function smooth(t){
+  t=Math.max(0,Math.min(1,t));
+  return t*t*(3-2*t);
+}
+// Slower, newly arrived reels stretch before dissolving into streaks.
+// Scale the strip about its centre, including row spacing and shutter travel.
+function stripGeometry(frame,delta,blur,trail){
+  const travel=blur*trail*(1+.85*smooth((frame-344)/50));
+  const stretch=1+.18*smooth((frame-339)/14)*(1-smooth((frame-373)/16))*
+    (1-smooth((travel-230)/440))*smooth(travel/90);
+  return {y:360+delta*pitch*stretch,pitch:pitch*stretch,stretch,travel,blur};
+}
+function sample(preset, frame, rollSpeed = 1, design, trail=(design?.motionBlur??1.75)/1.75) {
   const layoutFrame=design && frame>262 ? 262+(frame-262)*3.7/Math.max(.1,design.pushDuration) : frame;
   const x0 = curve(layout, layoutFrame), step = curve(layout, layoutFrame, 2);
   const widthScale = curve(layout, layoutFrame, 3);
@@ -141,8 +156,8 @@ function sample(preset, frame, rollSpeed = 1, design) {
     const offset = nearest - (i === 1 ? 1 : 0);
     const digit = (nearest + (i === 0 ? firstDigit[preset] ?? 0 : 0)) % 10;
     columns.push({
-      x: x0 - step*i, y: 360 + (nearest-phase)*pitch,
-      pitch, widthScale, offset, digit, alpha, blur
+      x:x0-step*i, widthScale, offset, digit, alpha,
+      ...stripGeometry(frame,nearest-phase,blur,trail)
     });
   }
   return columns;
@@ -150,15 +165,15 @@ function sample(preset, frame, rollSpeed = 1, design) {
 // Three- and four-character titles have all their places from frame one.
 // Higher places follow progressively slower clocks, independently of the
 // fade-in of the extra columns used in the two-digit reference.
-function titleColumns(count, frame, rollSpeed=1,design) {
-  const extra=sample('EZ',frame,rollSpeed,design);
+function titleColumns(count,frame,rollSpeed=1,design,trail=(design?.motionBlur??1.75)/1.75) {
+  const extra=sample('EZ',frame,rollSpeed,design,trail);
   const columns=extra.slice(0,Math.min(2,count));
   for(let i=2;i<count;i++){
     const rate=.82**(i-1);
     const {phase,blur}=reelState(1,164+(clock(frame,i,design)-164)*rate);
     const rows=(phase-1)*rollSpeed, offset=Math.round(rows);
-    columns.push({y:360+(offset-rows)*pitch,offset,pitch,alpha:1,
-      blur:blur*rollSpeed*rate,widthScale:columns[0].widthScale});
+    columns.push({offset,alpha:1,widthScale:columns[0].widthScale,
+      ...stripGeometry(frame,offset-rows,blur*rollSpeed*rate,trail)});
   }
   if(design && frame>262){
     if(count===1)extra[1].alpha=Math.min(1,(frame-262)/30);

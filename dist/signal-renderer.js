@@ -93,11 +93,12 @@ const REEL_LIGHT = [
   [302,1,1,1,1,1],
   [320,.96,1,1.09,1,1],
   [338,.86,.76,1.15,1,1],
-  [351,.79,.74,1.09,1.22,1],
-  [364,.81,.77,.96,1.29,1.12],
-  [376,.94,.95,.96,1.05,1.28],
-  [383,.98,.98,.97,1,1.24],
-  [392,1,1,1,1,1]
+  [346,.82,.74,1.1,1.21,1.04],
+  [353,.80,.79,1.06,1.47,1.34],
+  [364,.78,.77,.85,1.36,1.34],
+  [376,.90,.93,.85,1.02,1.45],
+  [383,.89,.93,.92,.91,1.32],
+  [392,.96,.97,.97,.98,1.04],[400,.98,.98,.98,.99,1],[414,1,1,1,1,1]
 ];
 
 // The scan expands about the screen centre. Start above Nyquist (384
@@ -207,14 +208,15 @@ function integral(sprite) {
 }
 function shutterCurve(f,trail){
   const spread=smooth((f-332)/52)*clamp(trail/70);
-  const radius=7+Math.round(6*smooth((f-408)/30));
+  const diffusion=smooth((f-345)/21)*(1-smooth((f-377)/20));
+  const radius=7+Math.round(6*smooth((f-408)/30)+9*diffusion);
   // The luminous trails grow brighter than a linear shutter average.
   const strength=track([[210,0],[240,.18],[265,.56],[291,1.04],[307,.99],
     [333,.81],[352,.65],[368,.2],[380,0]],f);
   // Limit the lift in the faint ends of moving strokes. Once several
   // rows overlap the long-exposure mask takes over.
   const contrast=.50*smooth((f-219)/60)*(1-smooth((f-293)/37))*clamp(trail/70);
-  const depth=track([[310,0],[330,.1],[348,.32],[365,.3],[383,.11],
+  const depth=track([[310,0],[330,.1],[348,.31],[365,.22],[383,.085],
       [399,.055],[415,0],[420,0],[428,.09],[434,.17],[440,.07],[454,.04]],f)*clamp(trail/70);
   return {spread,radius,strength,contrast,depth};
 }
@@ -469,8 +471,8 @@ class SignalRenderer {
     // Grid panels share their clock. The symbol itself is resolved below
     // from the offset, so each title length needs just one trajectory.
     const columns=this.batchColumns?.get(count) ?? (f<164 ? entry(f,count,c.studio) : standard
-      ? motion.sample(c.sourcePreset,f,c.rollSpeed,c.studio)
-      : motion.titleColumns(count,f,c.rollSpeed,c.studio));
+      ? motion.sample(c.sourcePreset,f,c.rollSpeed,c.studio,c.trail/70)
+      : motion.titleColumns(count,f,c.rollSpeed,c.studio,c.trail/70));
     this.batchColumns?.set(count,columns);
     const pitchScale=(c.rowPitch??520)/520;
     const maxColumns=c.finalColumns??5;
@@ -481,7 +483,9 @@ class SignalRenderer {
     const compact=count>2;
     const width=(c.numberWidth??100)/100;
     const fit=compact ? Math.min(size*width,cell*.98/DIGIT_WIDTH*width) : size*width;
-    const opening=1+.85*smooth((f-344)/50);
+    // Light spreads across the columns during the push. Once the reels
+    // reach full speed the long shutter alone fills the gaps.
+    const bloom=smooth((f-346)/14)*(1-.80*smooth((f-377)/16))*(1-smooth((f-405)/10))*clamp(c.trail/70);
     const exposure=track([[320,0],[350,.39],[360,.54],[370,.80],[390,.98],[412,1.14],
       [421,1.42],[429,2.1],[440,3.2],[454,3.9]],f);
     let blurred=false;
@@ -523,7 +527,8 @@ class SignalRenderer {
       if(!column || column.alpha<=0)continue;
       const char=chars[count-i-1]??alphabet(chars[0])[0];
       const steps=column.offset;
-      const sy=(column.heightScale??1)*size*(compact ? 1.10 : single ? (c.singleScale??1) : 1);
+      const stretch=column.stretch??1;
+      const sy=stretch*(column.heightScale??1)*size*(compact ? 1.10 : single ? (c.singleScale??1) : 1);
       const pitch=column.pitch*Math.max(1,size)*pitchScale;
       // Scale the fractional row travel with the pitch, so crossing a
       // half-row still hands off to the next glyph without a jump.
@@ -544,9 +549,11 @@ class SignalRenderer {
       if(!reveal)continue;
       // Integrate every glyph crossing the shutter. As exposure increases,
       // the visible trail can span several rows of the moving number strip.
-      const blur=column.blur*(c.trail/70)*opening;
+      // Additional diffusion lengthens the trail without adding light.
+      const travelBlur=column.travel??column.blur*(c.trail/70);
+      const blur=travelBlur*stretch*(1+.28*bloom*smooth((travelBlur-320)/490));
       const light=lerp(1,track(REEL_LIGHT,f,Math.min(i,4)+1),smooth(blur/120));
-      const gain=light*(1+.52*smooth((blur-120)/520)+exposure*smooth((blur-310)/770));
+      const gain=light*(1+.52*smooth((travelBlur-120)/520)+exposure*smooth((travelBlur-310)/770));
       const radius=Math.ceil((H/2+pitch/2+220*sy+blur/2)/pitch);
       // The taller three- and four-place glyphs extend past the row pitch
       // at rest. Fade adjacent rows with each reel's travel, including their
@@ -570,7 +577,7 @@ class SignalRenderer {
           const spacing=lerp(287*gap*(column.heightScale??1),c.finalGap??229,shift);
           sx=Math.min(sx,.94*spacing/sprite.inkW);
         }
-        sx*=bodyScale;
+        sx*=bodyScale*(1+bloom*(i>=3 ? .055 : .032));
         const cx=480+(x-480)*bodyScale+bodyShift+(text==='1'?-15:0)*sx;
         const cy=text==='1' ? y-3*sy*smooth((f-161)/14)*(1-smooth((f-202)/22)) : y;
         if(blur>18){
@@ -677,7 +684,8 @@ class SignalRenderer {
     const channels=c.textColor==='#c8c8c8'?[200,200,200,1]:solidChannels(c.textColor);
     const solid=channels?.[3]===1 && !this.separateGlow;
     const rgb=(channels??[200,200,200]).slice(0,3).map(v=>clamp(Math.round(v*level),0,255));
-    const light=ctx.createRadialGradient(480,360,0,480,360,600);
+    const apertureY=360+6*smooth((f-368)/14)*(1-smooth((f-405)/10));
+    const light=ctx.createRadialGradient(480,apertureY,0,480,apertureY,600);
     // The four captures fall from ~209 at the centre to ~150 at 250px
     // during the hold. Keep the extra edge light for longer titles only.
     const hold=smooth((f-94)/(longTitle?16:4))*(1-smooth((f-161)/36));
