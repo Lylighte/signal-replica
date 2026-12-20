@@ -276,3 +276,23 @@ test('zero effect controls suppress inversion, wash, custom scanlines and unrela
     assert.ok(render({scanLineWidth:3}).equals(normal));
   }finally{renderer.dispose();}
 });
+
+test('Studio F228 retains the warm lift, cyan tail, ghost and narrow scan dropouts',()=>{
+  const session=owner();
+  const render=()=>draw(session,228-64,at);
+  const data=render();
+  function channel(x,y,i){
+    let sum=0;
+    for(let dx=0;dx<30;dx++)sum+=data[4*(960*y+x+dx)+i];
+    return sum/30;
+  }
+  assert.ok(channel(345,70,0)>170 && channel(345,70,1)>22);
+  assert.ok(channel(325,380,2)>channel(325,380,1)+12);
+  assert.ok(channel(340,465,0)>38);
+  const contrast=buf=>pixel(buf,352,250)-pixel(buf,352,251);
+  assert.ok(contrast(data)>25);
+  session.design.scanLineStrength=0;
+  assert.ok(Math.abs(contrast(render()))<6);
+  session.design.glitchStrength=0;
+  assert.ok(pixel(render(),352,70)<10);
+});
