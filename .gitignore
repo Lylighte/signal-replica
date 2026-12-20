@@ -7,7 +7,6 @@ __pycache__/
 .env.*
 *.log
 /analysis/*
-!/analysis/studio-build/
 !/analysis/motion-study/
 !/analysis/exported.json
 !/analysis/check-settings.cjs
@@ -17,3 +16,4 @@ __pycache__/
 !/analysis/render-offline.cjs
 !/analysis/preview.cjs
 !/analysis/verify-previews.py
+/offline/

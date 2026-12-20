@@ -4,8 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dist');
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.wav': 'audio/wav', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8' };
-const server = http.createServer((req, res) => {
+const types = { '.json': 'application/json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.wav': 'audio/wav', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8' };
+export const server = http.createServer((req, res) => {
   try {
     const requested = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
     const target = path.resolve(root, '.' + (requested === '/' ? '/index.html' : requested));
@@ -27,4 +27,6 @@ const server = http.createServer((req, res) => {
     }
   } catch { res.writeHead(400); res.end('Bad request'); }
 });
-server.listen(4173, '127.0.0.1', () => console.log('Local: http://127.0.0.1:4173'));
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  server.listen(4173, '127.0.0.1', () => console.log('Local: http://127.0.0.1:4173'));
+}

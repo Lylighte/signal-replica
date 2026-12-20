@@ -1,15 +1,13 @@
 // Check geometry, exposure and compatibility without drawing any images.
 const assert = require('node:assert/strict');
-global.window = {};
-require('../../signal-settings.js');
-require('../../motion-data.js');
-require('../../reel-symbols.js');
-require('../../signal-renderer.js');
-const {SignalRenderer, displayText} = window.SignalCore;
-const {defaults,decode} = window.SignalSettings;
+const {SignalRenderer,displayText}=require('../../dist/signal-renderer.js');
+const {defaults,decode}=require('../../dist/signal-settings.js');
+const motion=require('../../dist/motion-data.js');
+const symbols=require('../../dist/reel-symbols.js');
 const widths=[280,157,251,249,294,254,279,252,290,279];
 const renderer=Object.create(SignalRenderer.prototype);
 const noop=()=>{};
+global.document={createElement:()=>require('@napi-rs/canvas').createCanvas(1,1)};
 const strokes=[], stops=[];
 const ctx={save:noop,restore:noop,clearRect:noop,fillRect:noop,
   createRadialGradient:()=>({addColorStop(r,color){stops.push([r,parseFloat(color.split(',')[3])]);}}),
@@ -106,7 +104,7 @@ assert.equal(displayText('中文𠮷78'),'78');
 assert.equal(displayText('−０１７'),'-017');
 assert.equal(displayText('-1234'),'-123');
 assert.equal(displayText('1234'),'1234');
-assert.equal(window.SignalSymbols.valid('-9999'),false);
+assert.equal(symbols.valid('-9999'),false);
 for(const value of ['-1','-7','-17','-44','-123','-017','-999']){
   const row=trace(value);
   assert.equal(row.map(s=>s.text).join(''),'−'+value.slice(1));
@@ -178,10 +176,10 @@ assert.deepEqual(trace('7777',102).map(d=>d.y),trace('4444',102).map(d=>d.y));
 // Disable shutter sub-sampling to count reel centres rather than blur taps.
 assert.equal(new Set(trace('1234',90,{trail:0}).map(d=>d.y)).size,4);
 for(const frame of [185,230,310,395]){
-  const columns=window.SignalMotion.titleColumns(4,frame);
+  const columns=motion.titleColumns(4,frame);
   assert.equal(new Set(columns.map(c=>c.y.toFixed(5))).size,4);
 }
-const {symbolAt,alphabet}=window.SignalSymbols;
+const {symbolAt,alphabet}=symbols;
 for(const [first,last,all] of [['A','Z','ABCDEFGHIJKLMNOPQRSTUVWXYZ'],['a','z','abcdefghijklmnopqrstuvwxyz'],['0','9','0123456789']]){
   assert.equal(symbolAt(first,-1),last);
   assert.equal(symbolAt(last,1),first);
@@ -195,16 +193,24 @@ assert.equal(trace('A1b2',120,{rollText:'中文,1234'}).map(d=>d.text).join(''),
 // Count the cycles on the 720-row scan strip without rasterizing a frame.
 function cycles(frame,spacing){
   renderer.spacing=spacing;
-  renderer.drawSweep(frame,.04);
+  // A 25.5 midpoint puts the crossings exactly between two alpha bytes.
+  renderer.drawSweep(frame,.1);
   const values=renderer.sweepPixels.data;
   let count=0;
-  for(let i=7;i<values.length;i+=4)if(values[i-4]<=10 && values[i]>10)count++;
+  for(let i=7;i<values.length;i+=4)if(values[i-4]<=25 && values[i]>25)count++;
   return count;
 }
-for(const [frame,expected] of [[350,339],[399,324],[454,317]]){
-  assert.ok(Math.abs(cycles(frame,2)-expected)<=1);
-  assert.ok(Math.abs(cycles(frame,4)-expected/2)<=1);
+// Above 360 cycles the sampled strip folds back toward lower frequencies.
+// Doubling the line spacing reveals the underlying unaliased rate.
+for(const [frame,expected] of [[129,384],[240,380],[300,362],[320,353],[350,339],[399,324],[454,317]]){
+  assert.ok(Math.abs(cycles(frame,2)-Math.min(expected,720-expected))<=1,'scan frequency F'+frame);
+  assert.ok(Math.abs(cycles(frame,4)-expected/2)<=1,'wide spacing F'+frame);
 }
+cycles(129,2);
+const holdScan=renderer.sweepPixels.data.slice();
+cycles(329.5,4);
+cycles(129,2);
+assert.deepEqual(renderer.sweepPixels.data,holdScan,'scan phase changed after a seek');
 trace('17',455);
 assert.ok(stops[5][1]<.1 && stops.at(-1)[1]>.5);
 trace('17',457);

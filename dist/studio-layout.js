@@ -1,9 +1,10 @@
+import * as settings from './signal-settings.js';
 const REFERENCE_WIDTH=1920;
 const REFERENCE_HEIGHT=1080;
 const PANEL_WIDTH=720;
 const PANEL_HEIGHT=540;
 
-export const MAX_STUDIO_OPTIONS=16;
+export const MAX_STUDIO_OPTIONS=settings.MAX_OPTIONS;
 export const ASPECT_VIEWPORTS=Object.freeze({
   '16:9':Object.freeze({width:1920,height:1080}),
   '4:3':Object.freeze({width:1440,height:1080}),
@@ -72,7 +73,7 @@ export function normalizeLayoutConfig(input={}){
   assertChoice(framing,FRAMING_MODES,'画幅适配方式');
   const order=Array.isArray(input.order)?[...new Set(input.order.filter(id=>typeof id==='string'&&id))]:[];
   return {
-    mode,grid,aspect,framing,order,
+    mode,grid,aspect,framing,order,keepAll:input.keepAll===true,
     selectedId:typeof input.selectedId==='string'?input.selectedId:'',
     page:integer(input.page,0,0,9999),
     spacing:clamp(finite(input.spacing,0),0,240),
@@ -144,6 +145,7 @@ function chooseSmartGrid(count,rect,config,viewport){
   candidates.push({columns:1,rows:1,capacity:1});
   const pixelScale=outputScale(viewport);
   for(const candidate of candidates){
+    if(config.keepAll && candidate.capacity<count)continue;
     const rows=Math.min(candidate.rows,Math.ceil(Math.min(count,candidate.capacity)/candidate.columns));
     if(gridScale(rect,candidate.columns,Math.max(1,rows),config.spacing)*pixelScale>=config.minimumScale)
       return {columns:candidate.columns,rows:Math.max(1,rows),autoPaginated:candidate.capacity<count};
@@ -178,20 +180,22 @@ export function planStudioLayout(options,input={}){
       rows=Math.max(1,Math.min(rows,Math.ceil(visible.length/columns)));
     }else rows=Math.max(1,Math.ceil(visible.length/columns));
   }
-  const scale=Math.max(0,gridScale(rect,columns,rows,config.spacing));
+  const spacing=Math.min(config.spacing,rect.width/(2*Math.max(1,columns-1)),rect.height/(2*Math.max(1,rows-1)));
+  if(spacing<config.spacing)diagnostics.push(makeDiagnostic('spacing-reduced','当前画幅过窄，已缩小面板间距以保留所有内容。'));
+  const scale=Math.max(0,gridScale(rect,columns,rows,spacing));
   const effectiveScale=scale*outputScale(viewport);
   if(autoPaginated)diagnostics.push(makeDiagnostic('auto-paginated',`当前画幅会自动分页，以保证文字和数字清晰；共 ${pageCount} 页。`,'info',{pageCount}));
-  if(effectiveScale<config.minimumScale)diagnostics.push(makeDiagnostic('panel-too-small','当前显式网格在所选画幅中过密，建议减少同页项目或使用自动布局。','warning',{effectiveScale,minimumScale:config.minimumScale}));
+  if(effectiveScale<config.minimumScale)diagnostics.push(makeDiagnostic('panel-too-small',config.grid==='auto'?'当前画幅同屏项目过多，建议切换到分页或减少选项。':'当前显式网格在所选画幅中过密，建议减少同页项目或使用自动布局。','warning',{effectiveScale,minimumScale:config.minimumScale}));
   if(config.labelFontSize*effectiveScale<config.minimumLabelPixels)diagnostics.push(makeDiagnostic('label-too-small','标签预计小于安全字号，建议分页、减少列数或提高输出分辨率。','warning',{pixelSize:config.labelFontSize*effectiveScale}));
   if(config.numberFontSize*effectiveScale<config.minimumNumberPixels)diagnostics.push(makeDiagnostic('number-too-small','数字预计小于安全字号，建议分页、减少列数或提高输出分辨率。','warning',{pixelSize:config.numberFontSize*effectiveScale}));
-  const totalWidth=columns*PANEL_WIDTH*scale+Math.max(0,columns-1)*config.spacing;
-  const totalHeight=rows*PANEL_HEIGHT*scale+Math.max(0,rows-1)*config.spacing;
+  const totalWidth=columns*PANEL_WIDTH*scale+Math.max(0,columns-1)*spacing;
+  const totalHeight=rows*PANEL_HEIGHT*scale+Math.max(0,rows-1)*spacing;
   const top=rect.y+(rect.height-totalHeight)/2;
   const panels=visible.map((entry,index)=>{
     const row=Math.floor(index/columns),itemsInRow=Math.min(columns,visible.length-row*columns);
-    const rowWidth=itemsInRow*PANEL_WIDTH*scale+Math.max(0,itemsInRow-1)*config.spacing;
+    const rowWidth=itemsInRow*PANEL_WIDTH*scale+Math.max(0,itemsInRow-1)*spacing;
     const rowLeft=rect.x+(rect.width-rowWidth)/2,col=index%columns;
-    const x=rowLeft+col*(PANEL_WIDTH*scale+config.spacing),y=top+row*(PANEL_HEIGHT*scale+config.spacing);
+    const x=rowLeft+col*(PANEL_WIDTH*scale+spacing),y=top+row*(PANEL_HEIGHT*scale+spacing);
     const label=String(entry.option.label??'');
     const estimatedNaturalWidth=Math.max(config.labelFontSize,label.length*config.labelFontSize*.62);
     const displayMaxWidth=Math.max(1,PANEL_WIDTH*.42*effectiveScale);

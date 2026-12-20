@@ -1,4 +1,6 @@
-import {APP_CONFIG,MOTION} from './config.js';
+import * as motion from './studio-motion.js';
+import * as symbols from './reel-symbols.js';
+import {APP_CONFIG,MOTION,REFERENCE_OFFSET} from './config.js';
 import {DEFAULT_DESIGN,validateDesign} from './design.js';
 import {ScreenCurve} from './screen-curve.js';
 import {createCanvasColorStyle} from './themes.js';
@@ -63,7 +65,7 @@ export function optionEntrance(time,design=DEFAULT_DESIGN){
   return {spread:1+(design.introSpread-1)*(1-p),scale:1+(design.introSize-1)*(1-p),blur:design.introBlur*(1-p),alpha:.78+.22*p};
 }
 export function selectedOptionOpacity(time,design=DEFAULT_DESIGN){
-  // ref2: dim at frames 61–64, remain hidden through 70, return by 73.
+  // Default press starts at F64, holds through F73 and releases by F76.
   const start=design.pressStart,end=Math.min(MOTION.selectStart,start+design.pressDuration);
   if(time<=start||time>=end)return 1;
   const fade=Math.min(design.pressFade,(end-start)/2);
@@ -143,7 +145,7 @@ export function numberColumns(value,time,design=DEFAULT_DESIGN){
     if(!primary&&opacity<=0)continue;
     const gap=design.finalColumnGap,initialX=(sourceIndex-(count-1)/2)*design.numberGap*initialScale,finalX=(slot-(total-1)/2)*gap;
     const x=primary?initialX+(finalX-initialX)*progress:finalX-gap*(1-progress);
-    columns.push({initialDigit:primary?Number(value[sourceIndex]):0,place,rate:Math.pow(design.placeRatio,place),entryPower:count===1?3:2+sourceIndex/(count-1),entryDistance:count===1?1:.44+.56*sourceIndex/(count-1),entryIndex:sourceIndex,entryCount:count,settleAhead:primary?-sourceIndex*design.settleStagger:0,x,opacity,scaleX:initialScale+(finalScale-initialScale)*progress,scaleY:count===1?design.singleScale:1,primary});
+    columns.push({initialSymbol:primary?value[sourceIndex]:symbols.alphabet(value[0])[0],initialDigit:primary&&/^[0-9]$/.test(value[sourceIndex])?Number(value[sourceIndex]):0,place,rate:Math.pow(design.placeRatio,place),entryPower:count===1?3:2+sourceIndex/(count-1),entryDistance:count===1?1:.44+.56*sourceIndex/(count-1),entryIndex:sourceIndex,entryCount:count,settleAhead:primary?-sourceIndex*design.settleStagger:0,x,opacity,scaleX:initialScale+(finalScale-initialScale)*progress,scaleY:count===1?design.singleScale:1,primary});
   }
   return columns;
 }
@@ -177,14 +179,12 @@ export function createViewportMapping(pixelWidth,pixelHeight,{aspect='16:9',fram
 
 export class SignalRenderer {
   constructor(canvas,{aspect='16:9',framing='reflow'}={}){
-    this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});
+    this.canvas=canvas;this.ctx=canvas.getContext('2d');
     if(!this.ctx)throw new Error('当前浏览器无法创建 2D 画布。');
     this.mapping=createViewportMapping(canvas.width,canvas.height,{aspect,framing});
     this.logicalWidth=this.mapping.logicalWidth;this.logicalHeight=this.mapping.logicalHeight;this.pixelScale=this.mapping.scale;
     this.screenCurve=new ScreenCurve();this.curvatureSupported=true;
-    this.frame=makeCanvas(canvas.width,canvas.height);this.work=this.frame.getContext('2d',{alpha:false});
-    this.glyphs=new Map();this.labels=new Map();this.supportsFilter='filter' in this.work;
-    this.compressed=makeCanvas(canvas.width,Math.max(1,Math.round(54*this.pixelScale)));this.softened=makeCanvas(canvas.width,this.compressed.height);
+    this.frame=makeCanvas(canvas.width,canvas.height);this.work=this.frame.getContext('2d');
     this.design={...DEFAULT_DESIGN};this.sceneStyle={};this.sceneStyleSignature='';this.setDesign({});
   }
   mapContext(ctx){const m=this.mapping;ctx.setTransform(m.scale,0,0,m.scale,m.offsetX,m.offsetY);return ctx;}
@@ -197,145 +197,41 @@ export class SignalRenderer {
     const normalized={theme:style.theme??{},fonts:style.fonts??{}};
     const signature=JSON.stringify(normalized);
     if(signature===this.sceneStyleSignature)return false;
-    this.sceneStyle=normalized;this.sceneStyleSignature=signature;this.glyphs.clear();this.labels.clear();return true;
+    this.sceneStyle=normalized;this.sceneStyleSignature=signature;return true;
   }
   setDesign(patch){
-    this.design=validateDesign(patch,this.design);this.glyphs.clear();this.labels.clear();
-    const design=this.design,grey=value=>`rgb(${Math.round(value*255)},${Math.round(value*255)},${Math.round(value*255)})`;
-    if(this.vignette){this.vignette.width=1;this.vignette.height=1;}
-    if(this.scanlines){this.scanlines.width=1;this.scanlines.height=1;}
-    // One fixed light field across the whole canvas. Multiplication preserves black.
-    this.vignette=makeCanvas(this.canvas.width,this.canvas.height);
-    const light=this.mapContext(this.vignette.getContext('2d'));
-    light.translate(this.logicalWidth/2,this.logicalHeight/2);light.scale(this.logicalWidth/2,this.logicalHeight/2);
-    const falloff=light.createRadialGradient(0,0,0,0,0,Math.SQRT2);
-    falloff.addColorStop(0,grey(design.centerBrightness));
-    falloff.addColorStop(design.vignetteKnee,grey(design.centerBrightness*.75+design.edgeBrightness*.25));falloff.addColorStop(1,grey(design.edgeBrightness));
-    light.fillStyle=falloff;light.fillRect(-1,-1,2,2);
-    // Applied after smearing and inversion, so bright glyphs and halos retain it.
-    // Black ink attenuates in proportion to the pixel's brightness; black stays black.
-    this.scanlines=makeCanvas(this.canvas.width,this.canvas.height);
-    const scan=this.mapContext(this.scanlines.getContext('2d'));scan.fillStyle=this.paint(scan,this.sceneStyle.theme?.scanlineColor,`rgba(0,0,0,${design.scanLineStrength})`,{x:0,y:0,width:this.logicalWidth,height:this.logicalHeight});
-    for(let y=0;y<this.logicalHeight;y+=design.scanLineSpacing)scan.fillRect(0,y,this.logicalWidth,Math.min(design.scanLineWidth,design.scanLineSpacing-1));
-    if(this.noiseTexture){this.noiseTexture.width=1;this.noiseTexture.height=1;}
-    this.noiseTexture=null;this.noiseSeed=-1;
+    const previous=this.design;
+    const design=this.design=validateDesign(patch,previous);
+    if(['noiseDensity','noiseBlockSize','noiseBandStrength'].some(key=>previous[key]!==design[key]))this.noiseSeed=-1;
     this.signalDistortion??=new SignalDistortion(this.canvas.width,this.canvas.height);
   }
-  glyph(digit){
-    if(this.glyphs.has(digit))return this.glyphs.get(digit);
-    const design=this.design,probe=this.work,family=this.sceneStyle.fonts?.numberFamily??'Saira';probe.font=`${design.numberWeight} ${design.numberSize}px ${JSON.stringify(family)}, Saira`;
-    const size=probe.measureText(String(digit)),pad=Math.ceil(Math.max(4,design.numberGlowRadius*3));
-    const width=Math.ceil(size.width*design.numberWidth+pad*2),height=Math.ceil(size.actualBoundingBoxAscent+size.actualBoundingBoxDescent+pad*2);
-    const glyph=makeCanvas(Math.ceil(width*this.pixelScale),Math.ceil(height*this.pixelScale)),ctx=glyph.getContext('2d');
-    const mask=makeCanvas(glyph.width,glyph.height),m=mask.getContext('2d');
-    glyph.logicalWidth=mask.logicalWidth=width;glyph.logicalHeight=mask.logicalHeight=height;
-    ctx.setTransform(this.pixelScale,0,0,this.pixelScale,0,0);m.setTransform(this.pixelScale,0,0,this.pixelScale,0,0);
-    m.font=`${design.numberWeight} ${design.numberSize}px ${JSON.stringify(family)}, Saira`;if('letterSpacing'in m)m.letterSpacing=`${this.sceneStyle.fonts?.numberLetterSpacing??0}px`;m.textAlign='center';m.textBaseline='alphabetic';
-    const bounds=m.measureText(String(digit));
-    const baseline=height/2+(bounds.actualBoundingBoxAscent-bounds.actualBoundingBoxDescent)/2;
-    m.translate(width/2,0);m.scale(design.numberWidth,1);m.fillStyle='#fff';
-    const numberStroke=Number(this.sceneStyle.fonts?.numberStroke)||0;if(numberStroke>0){m.strokeStyle='#fff';m.lineWidth=numberStroke*2;m.lineJoin='round';m.strokeText(String(digit),0,baseline);}m.fillText(String(digit),0,baseline);
-    const glowMask=makeCanvas(mask.width,mask.height),glowContext=glowMask.getContext('2d');glowContext.drawImage(mask,0,0);glowContext.globalCompositeOperation='source-in';
-    glowContext.fillStyle=this.paint(glowContext,this.sceneStyle.theme?.glowColor,'#ffffff',{x:0,y:0,width:glowMask.width,height:glowMask.height});glowContext.fillRect(0,0,glowMask.width,glowMask.height);
-    const numberShadow=Number(this.sceneStyle.fonts?.numberShadow)||0,glowRadius=design.numberGlowRadius+numberShadow;
-    if(this.supportsFilter){
-      ctx.filter=`blur(${glowRadius*this.pixelScale}px)`;ctx.globalAlpha=Math.min(1,.4*design.numberGlowStrength);ctx.drawImage(glowMask,0,0,width,height);
-      ctx.filter=`blur(${glowRadius*.41*this.pixelScale}px)`;ctx.globalAlpha=Math.min(1,.6*design.numberGlowStrength);ctx.drawImage(glowMask,0,0,width,height);
-      ctx.filter='none';ctx.globalAlpha=1;
-    }else{const glowColor=this.sceneStyle.theme?.glowColor;ctx.shadowColor=typeof glowColor==='string'&&!/^linear-gradient/i.test(glowColor)?glowColor:`rgba(255,255,255,${Math.min(1,design.numberGlowStrength)})`;ctx.shadowBlur=glowRadius;ctx.drawImage(mask,0,0,width,height);ctx.shadowBlur=0;}
-    m.resetTransform();m.globalCompositeOperation='source-in';
-    m.fillStyle=this.paint(m,this.sceneStyle.theme?.numberColor,`rgb(${design.numberBrightness},${design.numberBrightness},${design.numberBrightness})`,{x:0,y:0,width:glyph.width,height:glyph.height});m.fillRect(0,0,glyph.width,glyph.height);m.globalCompositeOperation='source-atop';m.fillStyle=`rgba(255,255,255,${design.scanStrength})`;
-    m.setTransform(this.pixelScale,0,0,this.pixelScale,0,0);for(let y=pad;y<height-pad;y+=design.scanSpacing)m.fillRect(0,y,width,noise(y)>.5?1:.5);
-    ctx.drawImage(mask,0,0,width,height);this.glyphs.set(digit,glyph);return glyph;
-  }
-  label(text){
-    if(this.labels.has(text))return this.labels.get(text);
-    if(this.labels.size>80)this.labels.clear();
-    const design=this.design,family=this.sceneStyle.fonts?.textFamily??'Saira',font=`${design.labelWeight} ${design.labelSize}px ${JSON.stringify(family)}, Saira, "Microsoft YaHei", sans-serif`;this.work.font=font;
-    const pad=Math.max(4,design.labelGlowRadius*3),width=Math.ceil(this.work.measureText(text).width+pad*2),height=Math.ceil(design.labelSize*1.5+pad*2);
-    const canvas=makeCanvas(Math.ceil(width*this.pixelScale),Math.ceil(height*this.pixelScale)),ctx=canvas.getContext('2d');canvas.logicalWidth=width;canvas.logicalHeight=height;
-    const textStroke=Number(this.sceneStyle.fonts?.textStroke)||0,configure=context=>{context.setTransform(this.pixelScale,0,0,this.pixelScale,0,0);context.font=font;if('letterSpacing'in context)context.letterSpacing=`${this.sceneStyle.fonts?.textLetterSpacing??0}px`;context.textBaseline='middle';context.textAlign='center';context.lineJoin='round';};
-    const glowRadius=design.labelGlowRadius+(Number(this.sceneStyle.fonts?.textShadow)||0),glowValue=this.sceneStyle.theme?.glowColor??'#ffffff';
-    if(this.supportsFilter&&glowRadius>0&&design.labelGlowStrength>0){
-      const mask=makeCanvas(canvas.width,canvas.height),maskContext=mask.getContext('2d');configure(maskContext);maskContext.fillStyle='#fff';
-      if(textStroke>0){maskContext.strokeStyle='#fff';maskContext.lineWidth=textStroke*2;maskContext.strokeText(text,width/2,height/2);}maskContext.fillText(text,width/2,height/2);
-      const coloured=makeCanvas(canvas.width,canvas.height),colourContext=coloured.getContext('2d');colourContext.drawImage(mask,0,0);colourContext.globalCompositeOperation='source-in';
-      colourContext.fillStyle=this.paint(colourContext,glowValue,'#ffffff',{x:0,y:0,width:canvas.width,height:canvas.height});colourContext.fillRect(0,0,canvas.width,canvas.height);
-      ctx.save();ctx.filter=`blur(${glowRadius*this.pixelScale}px)`;ctx.globalAlpha=Math.min(1,.7*design.labelGlowStrength);ctx.drawImage(coloured,0,0);if(design.labelGlowStrength>1.4)ctx.drawImage(coloured,0,0);ctx.restore();
-      mask.width=1;mask.height=1;coloured.width=1;coloured.height=1;
+  drawScanlines(output){
+    const {scanLineStrength,scanLineSpacing,scanLineWidth}=this.design;
+    const color=this.sceneStyle.theme?.scanlineColor;
+    if(scanLineWidth===1.5 && (!color||color==='rgba(0,0,0,0.09)'))return;
+    const key=JSON.stringify([color,scanLineStrength,scanLineSpacing,scanLineWidth]);
+    if(this.scanlineKey!==key){
+      this.scanlines??=makeCanvas(this.canvas.width,this.canvas.height);
+      const scan=this.pixelContext(this.scanlines.getContext('2d'));
+      scan.clearRect(0,0,this.canvas.width,this.canvas.height);
+      this.mapContext(scan);
+      scan.fillStyle=this.paint(scan,color,'rgba(0,0,0,'+scanLineStrength+')',{x:0,y:0,width:this.logicalWidth,height:this.logicalHeight});
+      for(let y=0;y<this.logicalHeight;y+=Math.max(1,scanLineSpacing)){
+        scan.fillRect(0,y,this.logicalWidth,Math.min(scanLineWidth,scanLineSpacing-1));
+      }
+      this.scanlineKey=key;
     }
-    configure(ctx);ctx.fillStyle=this.paint(ctx,this.sceneStyle.theme?.textColor,`rgb(${design.labelBrightness},${design.labelBrightness},${design.labelBrightness})`,{x:0,y:0,width,height});
-    if(!this.supportsFilter){ctx.shadowColor=typeof glowValue==='string'&&!/^linear-gradient/i.test(glowValue)?glowValue:'#ffffff';ctx.shadowBlur=glowRadius;}
-    if(textStroke>0){ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=textStroke*2;ctx.strokeText(text,width/2,height/2);}ctx.fillText(text,width/2,height/2);
-    if(design.labelGlowStrength>1)ctx.fillText(text,width/2,height/2);
-    this.labels.set(text,canvas);return canvas;
-  }
-  drawLabel(ctx,text,x,y,maxWidth=150,alpha=1){
-    ctx.save();ctx.globalAlpha*=alpha;
-    const cache=this.label(text),measure=ctx.measureText(text).width,ratio=Math.min(1,maxWidth/Math.max(1,measure));
-    const width=cache.logicalWidth??cache.width,height=cache.logicalHeight??cache.height;
-    ctx.drawImage(cache,x-width/2*ratio,y-height/2,width*ratio,height);ctx.restore();
-  }
-  drawExpandedLabel(ctx,text,tracking,alpha){
-    if(tracking<=0){this.drawLabel(ctx,text,0,0,Infinity,alpha);return;}
-    const chars=Array.from(text),width=ctx.measureText(text).width;
-    let prefix='';
-    for(let i=0;i<chars.length;i++){
-      const next=prefix+chars[i],before=ctx.measureText(prefix).width,after=ctx.measureText(next).width;
-      this.drawLabel(ctx,chars[i],(before+after-width)/2+(i-(chars.length-1)/2)*tracking,0,Infinity,alpha);prefix=next;
-    }
+    output.save();
+    output.globalCompositeOperation='source-atop';
+    output.drawImage(this.scanlines,0,0);
+    output.restore();
   }
   panel(ctx,option,allOptions,time){
-    const design=this.design,family=this.sceneStyle.fonts?.textFamily??'Saira';
-    ctx.font=`${design.labelWeight} ${design.labelSize}px ${JSON.stringify(family)}, Saira, "Microsoft YaHei", sans-serif`;
-    if(time<MOTION.expandStart){
-      const entrance=optionEntrance(time,design),selectedIndex=allOptions.findIndex(o=>o.id===option.id),positions=optionPositions(time,allOptions.length,selectedIndex,design);
-      const compactLabelWidth=Math.min(94,540/allOptions.length),selectedLabelWidth=allOptions.length<=4?160:compactLabelWidth;
-      allOptions.forEach((other,index)=>{
-        const {x,y,selected,exitProgress,exitExpand}=positions[index];
-        ctx.save();ctx.translate(x,y);ctx.scale(entrance.scale,entrance.scale);
-        if(this.supportsFilter&&entrance.blur>.05)ctx.filter=`blur(${entrance.blur}px)`;
-        const text='<'+other.label+'>',alpha=entrance.alpha*Math.pow(1-exitProgress,.35)*(selected?selectedOptionOpacity(time,design):1);
-        if(!selected&&exitExpand>0){
-          const fit=Math.min(1,compactLabelWidth/Math.max(1,ctx.measureText(text).width));ctx.scale(fit,1);
-          this.drawExpandedLabel(ctx,text,design.exitLetterSpread*exitExpand,alpha);
-        }else this.drawLabel(ctx,text,0,0,selected?selectedLabelWidth:compactLabelWidth,alpha);
-        ctx.restore();
-      });return;
-    }
-    const fullWidth=ctx.measureText('<'+option.label+'>').width,leftWidth=ctx.measureText('<'+option.label).width,rightWidth=ctx.measureText('>').width;
-    const initialLeft=360-fullWidth/2+leftWidth/2,initialRight=360+fullWidth/2-rightWidth/2;
-    const expand=expansionProgress(time,design),drift=labelPositions(time,design);
-    const left=time>MOTION.rollStart?drift.left:initialLeft+(design.labelLeft-initialLeft)*expand,right=time>MOTION.rollStart?drift.right:initialRight+(design.labelRight-initialRight)*expand;
-    const labelWidth=Math.min(design.labelMaxWidth,Math.max(50,ctx.measureText('<'+option.label).width+4));
-    this.drawLabel(ctx,'<'+option.label,left,270,labelWidth);this.drawLabel(ctx,'>',right,270,40);
-    const entry=entryState(time);if(!entry.visible)return;
-    const speed=reelSpeed(time)*design.rollSpeed;
-    const moving=time>MOTION.rollStart,samples=moving?Math.min(14,Math.max(4,Math.ceil(speed*.32))):1;
-    const shutter=Math.min(.09,.018+speed*.003),columns=numberColumns(option.value,time,design);
-    ctx.save();ctx.translate(360,270);
-    ctx.globalCompositeOperation=moving?'lighter':'source-over';
-    const sampleAlpha=(1+smooth((time-MOTION.exposureStart)/4)*.65)/samples;
-    for(let sample=0;sample<samples;sample++){
-      const sampled=Math.max(0,time-shutter*sample/Math.max(1,samples-1));
-      for(const column of columns){
-        const position=columnPosition(column,sampled,design),whole=Math.floor(position),fraction=position-whole;
-        const {x,scaleX,scaleY,opacity}=column,pitch=reelPitch(scaleY,design);
-        ctx.globalAlpha=sampleAlpha*opacity;
-        for(let k=-2;k<=2;k++){
-          const y=(k-fraction)*pitch;
-          const digit=modulo(column.initialDigit+whole+k,10);
-          const glyph=this.glyph(digit),w=(glyph.logicalWidth??glyph.width)*scaleX*scaleY,h=(glyph.logicalHeight??glyph.height)*scaleY;
-          if(Math.abs(y)>270+h/2)continue;
-          ctx.drawImage(glyph,x-w/2,y-h/2,w,h);
-        }
-      }
-    }ctx.restore();
-  }
-  glitchIntensity(time){
-    if(time>=MOTION.exitStart&&time<MOTION.exitEnd)return .5+.5*noise(Math.floor(time*30));
-    if(entryState(time).flash)return .8;
-    for(const [start,end,strength]of MOTION.glitchBursts)if(time>=start&&time<end)return strength;return 0;
+    const entrance=time<MOTION.numberAppear ? {
+      ...optionEntrance(time,this.design),
+      selectedOpacity:selectedOptionOpacity(time,this.design)
+    } : null;
+    motion.panel(this,ctx,option,allOptions,time-REFERENCE_OFFSET,entrance);
   }
   drawPreRollNoise(output,time){
     const amount=preRollNoise(time)*this.design.noiseStrength;
@@ -362,68 +258,55 @@ export class SignalRenderer {
     output.globalCompositeOperation='source-over';output.globalAlpha=1;
   }
   render(time,options,view='grid',selectedId=options[0].id,scene={}){
-    if(this.setSceneStyle(scene))this.setDesign({});
+    this.setSceneStyle(scene);
     const design=this.design,ctx=this.work,output=this.ctx,t=clamp(scene.signalTime??time,0,APP_CONFIG.duration);
     const effect=scene.beatEffect??{},shake=Number(effect.shake)||0,jump=Number(effect.numberJump)||0;
     const shakeX=shake?Math.sin(time*91.73)*shake*18:0,shakeY=shake?Math.sin(time*67.19+1.7)*shake*12:0;
     const panels=scene.panels??layoutPanels(options,view,selectedId,{width:this.logicalWidth,height:this.logicalHeight,...scene.layout});
-    this.pixelContext(ctx);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle=this.paint(ctx,scene.theme?.backgroundColor,'#000');ctx.fillRect(0,0,this.canvas.width,this.canvas.height);
+    this.pixelContext(ctx);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.fillStyle=this.paint(ctx,scene.theme?.backgroundColor,'#000');ctx.fillRect(0,0,this.canvas.width,this.canvas.height);
+    // One surface per renderer. Use the largest physical panel in the frame
+    // so a 4K export draws new ink rather than magnifying a 960 px bitmap.
+    const largest=Math.max(0,...panels.map(({scale})=>scale));
+    this.realtimeGrid=!!scene.realtime && panels.length>1;
+    const ratio=largest*this.pixelScale*.75;
+    // Keep the original menu and still-image sampling. Only playing reels
+    // can skip supersampling when their final grid cells are smaller.
+    this.panelRatio=this.realtimeGrid && t>=MOTION.numberAppear
+      ? clamp(Math.ceil(ratio*8)/8,.25,1)
+      : clamp(Math.ceil(ratio*4)/4,1,4);
     this.mapContext(ctx);ctx.translate(shakeX,shakeY);
-    if(t<MOTION.blankAt)panels.forEach(({option,x,y,scale,opacity=1,rotation=0})=>{
+    const batch=this.realtimeGrid && motion.rollGrid(this,panels,t-REFERENCE_OFFSET);
+    if(t<MOTION.blankAt)panels.forEach(({option,x,y,scale,opacity=1,rotation=0},index)=>{
       const transform=scene.optionTransforms?.[option.id]??{};
-      ctx.save();ctx.globalAlpha*=clamp((transform.opacity??1)*opacity,0,1);ctx.translate(x+(transform.x??0),y+(transform.y??0)-jump*28);ctx.rotate((rotation+(transform.rotation??0))*Math.PI/180);ctx.scale(scale*(transform.scale??1),scale*(transform.scale??1));ctx.beginPath();ctx.rect(0,0,720,540);ctx.clip();
-      this.panel(ctx,option,panelSelectionOptions(options,option),t);ctx.restore();
+      ctx.save();ctx.globalAlpha*=clamp((transform.opacity??1)*opacity,0,1);ctx.translate(x+(transform.x??0),y+(transform.y??0)-jump*28);ctx.rotate((rotation+(transform.rotation??0))*Math.PI/180);ctx.scale(scale*(transform.scale??1),scale*(transform.scale??1));
+      const places=option.value.length;
+      this.panelZoom=panels.length===1 && places>=3 ? clamp(this.logicalWidth/(720*scale),1,places===4?1.32:1.20):1;
+      ctx.beginPath();ctx.rect(360-360*this.panelZoom,0,720*this.panelZoom,540);ctx.clip();
+      if(batch)batch(ctx,index);
+      else this.panel(ctx,option,panelSelectionOptions(options,option),t);
+      ctx.restore();
     });
     this.pixelContext(output);output.globalCompositeOperation='source-over';output.globalAlpha=1;
-    if(t>MOTION.rollStart+.3&&t<MOTION.fadeStart&&this.supportsFilter){
-      // Work at the requested pixel dimensions so 2K/4K is rasterized natively.
-      const speed=reelSpeed(t)*design.rollSpeed;
-      const h=Math.max(Math.round(14*this.pixelScale),Math.round(this.canvas.height/Math.max(1,speed*1.1*design.motionBlur)));
-      if(this.compressed.height!==h){this.compressed.height=h;this.softened.height=h;}
-      const small=this.compressed.getContext('2d'),soft=this.softened.getContext('2d');
-      small.clearRect(0,0,this.canvas.width,h);small.drawImage(this.frame,0,0,this.canvas.width,h);
-      soft.clearRect(0,0,this.canvas.width,h);soft.filter=`blur(${Math.max(1,1.7*this.pixelScale)}px)`;soft.drawImage(this.compressed,0,0);soft.filter='none';
-      output.fillStyle=this.paint(output,scene.theme?.backgroundColor,'#000');output.fillRect(0,0,this.canvas.width,this.canvas.height);output.drawImage(this.softened,0,0,this.canvas.width,this.canvas.height);
-      this.mapContext(output);output.translate(shakeX,shakeY);
-      const family=this.sceneStyle.fonts?.textFamily??'Saira';
-      panels.forEach(({option,x,y,scale,opacity=1,rotation=0})=>{
-        const transform=scene.optionTransforms?.[option.id]??{};
-        output.save();output.globalAlpha*=clamp((transform.opacity??1)*opacity,0,1);output.translate(x+(transform.x??0),y+(transform.y??0)-jump*28);output.rotate((rotation+(transform.rotation??0))*Math.PI/180);output.scale(scale*(transform.scale??1),scale*(transform.scale??1));output.beginPath();output.rect(0,0,720,540);output.clip();output.font=`${design.labelWeight} ${design.labelSize}px ${JSON.stringify(family)}, Saira, "Microsoft YaHei", sans-serif`;
-        const drift=labelPositions(t,design);this.drawLabel(output,'<'+option.label,drift.left,270,design.labelMaxWidth);this.drawLabel(output,'>',drift.right,270,40);output.restore();
-      });
-      this.pixelContext(output);
-    }else output.drawImage(this.frame,0,0);
-    output.globalCompositeOperation='multiply';output.drawImage(this.vignette,0,0);output.globalCompositeOperation='source-over';
-    const strength=(this.glitchIntensity(t)+(Number(effect.glitch)||0))*design.glitchStrength,seed=Math.floor(t*30),entranceGlitch=entryGlitch(t);
-    const content=this.logicalRectToPixels((this.logicalWidth-Math.min(1440,this.logicalWidth))/2,0,Math.min(1440,this.logicalWidth),this.logicalHeight);
-    if(entranceGlitch==='wash'&&design.glitchStrength>0){
-      output.fillStyle=scene.theme?.washColor??`rgb(${design.washBrightness},${design.washBrightness},${design.washBrightness})`;output.fillRect(0,0,this.canvas.width,this.canvas.height);
-    }else if(strength){
-      const entryTear=entranceGlitch!=='none',thin=entranceGlitch==='invert',strips=entryTear?(thin?130:42):Math.ceil(18*strength);
-      for(let i=0;i<strips;i++){
-        const y=Math.floor(content.y+noise(seed*61+i)*content.height),h=Math.max(1,(entryTear?(thin?1+Math.floor(noise(seed+i+10)*2):4+Math.floor(noise(seed+i+10)*28*design.glitchStrength)):Math.max(2,Math.floor(noise(seed*3+i+10)*55*strength)))*this.pixelScale),shift=(noise(seed*17+i+30)-.5)*(thin?18*design.glitchStrength:180*strength)*this.pixelScale;
-        output.fillStyle=noise(seed+i)>.62?this.paint(output,scene.theme?.glitchLight,'#adadad',{x:content.x,y,width:content.width,height:h}):(scene.theme?.glitchDark??'#000');output.fillRect(content.x,y,content.width,h);
-        output.drawImage(this.frame,content.x,y,content.width,Math.min(h,this.canvas.height-y),content.x+shift,y,content.width,Math.min(h,this.canvas.height-y));
-        if(!entryTear&&noise(seed+i*4)>.6){output.globalCompositeOperation='screen';output.globalAlpha=.28*strength;output.fillStyle=i%2?(scene.theme?.glitchA??'#00a9bf'):(scene.theme?.glitchB??'#df4410');output.fillRect(content.x+shift,y+h,content.width,Math.max(1,2*this.pixelScale));output.globalCompositeOperation='source-over';output.globalAlpha=1;}
-      }
-      if(thin||(t>MOTION.exitStart&&noise(seed+31)>.3)){output.globalCompositeOperation='difference';output.fillStyle=thin?this.paint(output,scene.theme?.flashColor,`rgb(${design.flashBrightness},${design.flashBrightness},${design.flashBrightness})`):'rgba(255,255,255,.8)';output.fillRect(0,0,this.canvas.width,this.canvas.height);output.globalCompositeOperation='source-over';}
-    }
-    this.drawPreRollNoise(output,t);this.pixelContext(output);
+    output.clearRect(0,0,this.canvas.width,this.canvas.height);
+    output.drawImage(this.frame,0,0);
+    motion.interference(this,output,t,effect);
+    const entranceGlitch=entryGlitch(t);
     const rgb=clamp(Number(effect.rgbSplit)||0,0,1);
     if(rgb){output.save();output.globalCompositeOperation='screen';output.globalAlpha=.22*rgb;output.filter='sepia(1) saturate(8) hue-rotate(125deg)';output.drawImage(this.frame,Math.max(1,8*this.pixelScale*rgb),0);output.filter='sepia(1) saturate(8) hue-rotate(300deg)';output.drawImage(this.frame,-Math.max(1,8*this.pixelScale*rgb),0);output.restore();}
-    output.drawImage(this.scanlines,0,0);
+    this.drawScanlines(output);
     if(typeof scene.drawLayers==='function')scene.drawLayers({ctx:output,time,pixelWidth:this.canvas.width,pixelHeight:this.canvas.height,mapping:this.mapping});
     const flash=clamp(Number(effect.flash)||0,0,1);if(flash){output.fillStyle=`rgba(255,255,255,${flash*.42})`;output.fillRect(0,0,this.canvas.width,this.canvas.height);}
-    this.signalDistortion.apply(this.canvas,output,t,design,entranceGlitch,this.pixelScale);
+    if(motion.useDistortion(design))this.signalDistortion.apply(this.canvas,output,t,design,entranceGlitch,this.pixelScale);
     if(t>MOTION.fadeStart){output.fillStyle=`rgba(0,0,0,${smooth((t-MOTION.fadeStart)/.12)})`;output.fillRect(0,0,this.canvas.width,this.canvas.height);}
     this.curvatureSupported=design.screenCurve!=='curved'||this.screenCurve.apply(this.canvas,output,design.screenCurvature);
   }
   dispose(){
+    this.referencePanel?.renderer.dispose();
+    this.referencePanel=null;
     this.screenCurve.dispose();
     this.signalDistortion?.dispose();
-    for(const canvas of [this.canvas,this.frame,this.compressed,this.softened,this.vignette,this.scanlines,this.noiseTexture,...this.glyphs.values(),...this.labels.values()]){
+    for(const canvas of [this.canvas,this.frame,this.scanlines,this.noiseTexture]){
       if(canvas){canvas.width=1;canvas.height=1;}
     }
-    this.glyphs.clear();this.labels.clear();
   }
 }
