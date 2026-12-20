@@ -296,3 +296,17 @@ test('Studio F228 retains the warm lift, cyan tail, ghost and narrow scan dropou
   session.design.glitchStrength=0;
   assert.ok(pixel(render(),352,70)<10);
 });
+
+test('late reels stretch into the lower edge before the full-speed exposure',()=>{
+  const session=owner();
+  const frame=draw(session,352,at);
+  // The 960 x 720 reference averages 76 in this part of the entering reel.
+  let sum=0;
+  for(let y=600;y<720;y++)for(let x=168;x<240;x++)sum+=pixel(frame,x,y);
+  assert.ok(Math.abs(sum/(120*72)-76)<12);
+  const moving=draw(session,383.5,at);
+  draw(session,414,at);
+  assert.ok(draw(session,383.5,at).equals(moving));
+  session.design.motionBlur=0;
+  assert.ok(!draw(session,383.5,at).equals(moving));
+});
