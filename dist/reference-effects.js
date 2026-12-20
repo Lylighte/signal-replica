@@ -190,7 +190,9 @@ function separate(ctx, offsets, amount, ghost = 0) {
   ctx.save();
   fill(ctx,'black',1-ghost);
   ctx.globalCompositeOperation = 'lighter';
-  for (const [color,dy] of [['#ff0000',r],['#00ff00',g],['#0000ff',b]]) {
+  // The lifted red exposure carries a little green at the peak impulse.
+  const bleed=ghost ? Math.round(20*clamp(amount)) : 0;
+  for (const [color,dy] of [['rgb(255,'+bleed+',0)',r],['rgb(0,'+(255-bleed)+',0)',g],['#0000ff',b]]) {
     tint.clearRect(0,0,W,h);
     tint.drawImage(work.canvas,0,0,W*ratio,h*ratio,0,0,W,h);
     tint.globalCompositeOperation = 'multiply';
@@ -314,7 +316,7 @@ const pulses = {
   160: [0,0,0,           .00,   .16,     upperBand],
   162: [-6,-4,-4,        .01,   .15,     upperBand],
   163: [-34,-20,-18,     .01,   .17,     upperBand],
-  164: [-167,-102,-92,   .00,   .15,     upperBand],
+  164: [-167,-102,-92,   .00,   .25,     upperBand],
   165: [-39,-25,-22,     .16,   .13,     upperBand],
   170: [0,0,0,           .00,   .30,     middle]
 };
@@ -366,6 +368,38 @@ function scanField(ctx,renderer,frame,c,amount,[depth,phase]){
   blit(ctx,ctx.canvas,0);
   ctx.restore();
   renderer.drawSweep(frame,loss,phase);
+}
+// F164 retains the stationary shadow while the shifted highlights flatten.
+// These thin scan dropouts sit on top of the soft exposure.
+function peakImpulse(ctx,c,glitch){
+  const strength=clamp(glitch);
+  ctx.save();
+  ctx.globalCompositeOperation='screen';
+  ctx.globalAlpha=.42*strength;
+  blit(ctx,ctx.canvas);
+  ctx.globalCompositeOperation='darken';
+  ctx.globalAlpha=.74*strength;
+  const ceiling=ctx.createLinearGradient(0,0,0,H);
+  for(const [y,color] of [[0,'#bcbdbe'],[200,'#bcbdbe'],[216,'#dfdfe0'],[230,'#dfdfe0'],
+    [231,'#bdb9bc'],[340,'#bdb9bc'],[364,'#bdb9d2'],[H,'#bdb9d2']]){
+    ceiling.addColorStop(y/H,color);
+  }
+  ctx.fillStyle=ceiling;
+  ctx.fillRect(0,0,W,H);
+  ctx.restore();
+  const scan=clamp((c.scan??c.grain??0)/25)*strength;
+  if(!scan)return;
+  // Copy only the affected strip once, even for a supersampled export.
+  work.drawImage(ctx.canvas,0,246*ratio,W*ratio,96*ratio,0,0,W,96);
+  ctx.save();
+  for(const [y,depth] of [[247,-.09],[250,.09],[251,-.12],[255,-.10],[273,-.08],[277,-.12],
+    [282,.10],[285,-.10],[294,-.08],[295,.11],[307,.08],[309,-.11],[312,.06],[313,-.07],[317,-.08],[340,.12]]){
+    ctx.globalCompositeOperation=depth>0?'lighter':'source-over';
+    ctx.globalAlpha=Math.abs(depth)*scan;
+    if(depth>0)ctx.drawImage(work.canvas,0,(y-246)*ratio,W*ratio,ratio,0,y,W,1);
+    else{ctx.fillStyle='black';ctx.fillRect(0,y,W,1);}
+  }
+  ctx.restore();
 }
 function soften(ctx, radius) {
   if (radius<.1 || !('filter' in ctx)) return;
@@ -426,7 +460,8 @@ function apply(ctx, time, c, renderer, drawHeld) {
     const amount=frame>90 ? clamp((c.inversion??100)/100) : tear;
     scanField(ctx,renderer,frame,c,amount,negativeScan[frame-86]);
   } else if (frame>=162 && frame<=165) {
-    soften(ctx,[1.6,3,3.5,3][frame-162]*glitch);
+    soften(ctx,[1.6,3,1.25,3][frame-162]*glitch);
+    if(frame===164)peakImpulse(ctx,c,glitch);
     scanField(ctx,renderer,frame,c,clamp(glitch),[.009,-2.53]);
   }
 }
