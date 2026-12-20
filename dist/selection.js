@@ -1,4 +1,4 @@
-import {createCanvasColorStyle} from './themes.js';
+import {createCanvasColorStyle,hasCustomGlow} from './themes.js';
 /* SIGNAL opening. Adapted from Lylighte/signal-replica's option layout,
  * per-letter exit and glyph cache (MIT, see ../LICENSE).
  * Positions use original 960 × 720 pixels. No video frames are sampled at runtime.
@@ -237,7 +237,7 @@ function layout(option,count,c) {
       :(c.labelWeight??400)+' 128px '+JSON.stringify(fonts.textFamily||'Saira')+', sans-serif',
     stroke:fonts.textStroke??0,
     text:theme.textColor==='#e0e0e0'?null:theme.textColor,
-    glow:theme.glowColor==='rgba(255,255,255,0.85)'?null:theme.glowColor
+    glow:hasCustomGlow(theme.glowColor)?theme.glowColor:null
   };
   style.key=JSON.stringify(style);
   const letters=Array.from(leftText+rightText,char=>glyph(char,style));

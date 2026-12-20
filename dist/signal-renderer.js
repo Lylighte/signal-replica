@@ -1,4 +1,5 @@
 import {PreviewShutter} from './preview-shutter.js';
+import {hasCustomGlow} from './themes.js';
 import * as motion from './motion-data.js';
 import {MAX_CHARS, displayText, magnitude, alphabet, symbolAt} from './reel-symbols.js';
 import {drawBlackLevel} from './selection.js';
@@ -249,7 +250,7 @@ class SignalRenderer {
   }
   setDesign(c) {
     const glowRadius=c.glowRadius??17;
-    this.separateGlow=!!(c.theme?.glowColor && c.theme.glowColor!=='rgba(255,255,255,0.85)');
+    this.separateGlow=hasCustomGlow(c.theme?.glowColor);
     // A keyframed label must not invalidate the far more expensive reel masks.
     const fonts=c.fonts??{};
     const numberKey=JSON.stringify([this.separateGlow,!!c.studio,c.fontStyle,c.numberWeight,
@@ -594,7 +595,7 @@ class SignalRenderer {
     ctx.restore();
     if(blurred)this.flushShutter(f,c.trail,seams);
   }
-  drawLabels(f,c,ctx=this.work,tint=false) {
+  drawLabels(f,c,ctx=this.work) {
     const exit=labelExit(f,c);
     if(exit.frame>321)return;
     const value=displayText(c.mainText);
@@ -606,22 +607,12 @@ class SignalRenderer {
     const scale=(c.labelSize??32)/32;
     for(const [text,x,y] of [[c.leftText,159+left+(c.labelLeft??0),363.5],[c.rightText,end-right+(c.labelRight??0),365]]){
       if(!text)continue;
-      const sprite=this.sprite(text,true);
-      const {canvas,inkW,w:width,h:height}=sprite;
-      if(tint && !sprite.tinted){
-        const colored=makeCanvas(canvas.width,canvas.height);
-        const ink=colored.getContext('2d');
-        ink.drawImage(canvas,0,0);
-        ink.globalCompositeOperation='source-in';
-        ink.fillStyle=c.theme.textColor;
-        ink.fillRect(0,0,canvas.width,canvas.height);
-        sprite.tinted=colored;
-      }
+      const {canvas,inkW,w:width,h:height}=this.sprite(text,true);
       const labelFit=Math.min(1,(c.labelMaxWidth??176)/Math.max(1,inkW));
       const w=(width??canvas.width)*scale*labelFit,h=(height??canvas.height)*scale;
       ctx.save();
       ctx.globalAlpha=clamp((c.studio?.labelBrightness??224)/224);
-      ctx.drawImage(tint?sprite.tinted:canvas,x-w/2,y+(c.labelY??0)-h/2,w,h);
+      ctx.drawImage(canvas,x-w/2,y+(c.labelY??0)-h/2,w,h);
       ctx.restore();
     }
   }
@@ -700,53 +691,33 @@ class SignalRenderer {
     const cols=Math.ceil(Math.sqrt(items.length)),rows=Math.ceil(items.length/cols);
     this.setDesign(first);
     const gpu=this.previewShutter??=new PreviewShutter(W/2,H/2);
-    // Keep the independent glow and ink passes in the same sheet. Their
-    // exposure curves are nonlinear, so combining the masks would brighten it.
-    const layers=this.separateGlow?2:1;
-    if(!gpu.begin(cols,rows*layers))return null;
+    if(!gpu.begin(cols,rows))return null;
     const w=this.frame.width,h=this.frame.height,width=w*cols,height=h*rows;
-    if(!this.sheet || this.sheet.width!==width || this.sheet.height!==height*layers){
-      this.sheet=makeCanvas(width,height*layers);
+    if(!this.sheet || this.sheet.width!==width || this.sheet.height!==height){
+      this.sheet=makeCanvas(width,height);
     }
     const sheet=this.sheet,ctx=sheet.getContext('2d');
-    ctx.clearRect(0,0,width,sheet.height);
-    const paintTiles=(rowOffset,labelsOnly=false)=>{
-      for(let i=0;i<items.length;i++){
-        if(!labelsOnly)gpu.tile(i+rowOffset*cols);
-        ctx.save();
-        ctx.translate((i%cols)*w,(rowOffset+Math.floor(i/cols))*h);
-        ctx.scale(this.ratio,this.ratio);
-        ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
-        if(!labelsOnly)this.drawReels(f,items[i],ctx);
-        if(labelsOnly || this.haloPass || !this.separateGlow)this.drawLabels(f,items[i],ctx,labelsOnly);
-        ctx.restore();
-      }
-    };
+    ctx.clearRect(0,0,width,height);
     this.batchColumns=new Map();
     try{
-      if(this.separateGlow){
-        this.haloPass=true;
-        paintTiles(rows);
-        this.haloPass=false;
+      for(let i=0;i<items.length;i++){
+        gpu.tile(i);
+        ctx.save();
+        ctx.translate(i%cols*w,Math.floor(i/cols)*h);
+        ctx.scale(this.ratio,this.ratio);
+        ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
+        this.drawReels(f,items[i],ctx);
+        this.drawLabels(f,items[i],ctx);
+        ctx.restore();
       }
-      paintTiles(0);
-    }finally{this.batchColumns=null;this.haloPass=false;}
-    if(gpu.tiles.length)gpu.draw(ctx,width,sheet.height);
+    }finally{this.batchColumns=null;}
+    if(gpu.tiles.length)gpu.draw(ctx,width,height);
 
     const {mask,texture,depth}=this.panelLighting(f,first);
     ctx.save();
-    ctx.beginPath();ctx.rect(0,0,width,height);ctx.clip();
     ctx.globalCompositeOperation='source-in';
     ctx.fillStyle=ctx.createPattern(mask,'repeat');
     ctx.fillRect(0,0,width,height);
-    if(this.separateGlow){
-      ctx.globalCompositeOperation='destination-over';
-      ctx.globalAlpha=.85;
-      ctx.drawImage(sheet,0,height,width,height,0,0,width,height);
-      ctx.globalAlpha=1;
-      ctx.globalCompositeOperation='source-over';
-      if(labelExit(f,first).frame<=321)paintTiles(0,true);
-    }
     const bg=this.ctx;
     bg.fillStyle=first.bgColor;
     bg.fillRect(0,0,W,H);

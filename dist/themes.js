@@ -73,6 +73,20 @@ function parseSolidColor(value){
   return{type:'solid',value:`rgba(${channels.join(', ')}, ${alpha})`,channels:[...channels,alpha]};
 }
 
+// Presets store compact rgba() values. Project validation inserts spaces.
+// Both representations must select the same calibrated rendering passes.
+const original=BUILTIN_THEME_BY_ID.original.colors;
+const defaultGlow=parseSolidColor(original.glow).value;
+const defaultScanline=parseSolidColor(original.scanline).value;
+
+export function hasCustomGlow(color){
+  return !!color && color!==original.glow && color!==defaultGlow;
+}
+
+export function useReferenceScanlines(color,width=1.5){
+  return width===1.5 && (!color || color===original.scanline || color===defaultScanline);
+}
+
 function parseDirection(value){
   const input=value.trim().toLowerCase();
   const angle=input.match(/^(-?(?:\d+(?:\.\d+)?|\.\d+))deg$/);
