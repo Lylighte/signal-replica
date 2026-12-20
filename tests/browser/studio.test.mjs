@@ -312,3 +312,48 @@ test('preset playback releases its own file and restores the custom buffer and U
   assert.equal(result.source,'custom');
   assert.match(result.prompt,/重新选择/);
 });
+
+test('rapid timeline scrubbing keeps the fill attached and commits the final frame',async t=>{
+  const page=await studio(t);
+  const slider=page.locator('#timeline');
+  const box=await slider.boundingBox();
+  await page.mouse.move(box.x+box.width*.95,box.y+box.height/2);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width+50,box.y+40);
+  await page.mouse.up();
+  const end=await page.evaluate(()=>{
+    const app=ReplicaApp,range=document.getElementById('timeline');
+    return {value:range.valueAsNumber,time:app.getState().time,duration:app.getProject().timeline.duration};
+  });
+  assert.equal(end.time,end.duration,JSON.stringify(end));
+  const result=await page.evaluate(async()=>{
+    const {SignalRenderer}=await import('./engine.js');
+    const app=ReplicaApp,range=document.getElementById('timeline');
+    const original=SignalRenderer.prototype.render;
+    const calls=[];
+    SignalRenderer.prototype.render=function(...args){
+      calls.push(app.previewTime());
+      return original.apply(this,args);
+    };
+    try{
+      const move=value=>{
+        range.value=value;
+        range.dispatchEvent(new Event('input',{bubbles:true}));
+      };
+      for(const time of [14,15,16.88,0,13.5])move(time);
+      const immediate={count:calls.length,time:app.getState().time,fill:range.style.background};
+      await new Promise(requestAnimationFrame);
+      move(16.88);
+      move(range.max);
+      range.dispatchEvent(new Event('change',{bubbles:true}));
+      await new Promise(requestAnimationFrame);
+      return {immediate,calls,time:app.getState().time,frame:app.previewTime(),fill:range.style.background};
+    }finally{SignalRenderer.prototype.render=original;}
+  });
+  assert.equal(result.immediate.count,0);
+  assert.equal(result.immediate.time,13.5);
+  assert.match(result.immediate.fill,/77\.1/);
+  assert.deepEqual(result.calls,[13.5,result.frame]);
+  assert.equal(result.time,end.duration);
+  assert.match(result.fill,/100%/);
+});
