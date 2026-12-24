@@ -357,3 +357,89 @@ test('rapid timeline scrubbing keeps the fill attached and commits the final fra
   assert.equal(result.time,end.duration);
   assert.match(result.fill,/100%/);
 });
+
+test('a saved numberSize track from 300 to 301 boots and keeps auto-saving',async t=>{
+  const key='signal-studio-full-project-v2';
+  const base=createDefaultProject({design:{numberSize:300}});
+  const draft=createDefaultProject({
+    design:{numberSize:300},
+    timeline:{duration:base.timeline.duration,keyframes:[
+      {id:'size-start',path:'design.numberSize',time:0,value:300,easing:'linear'},
+      {id:'size-end',path:'design.numberSize',time:base.timeline.duration,value:301,easing:'linear'}
+    ]}
+  });
+  const page=await studio(t,{storage:{[key]:JSON.stringify(draft)}});
+  const result=await page.evaluate(key=>{
+    const app=ReplicaApp,loading=document.getElementById('loading'),warning=document.getElementById('draft-warning');
+    const before={ready:app.getState().ready,loadingHidden:loading.hidden,loadingText:loading.textContent,
+      warningHidden:warning.hidden,brightness:app.getProject().design.numberBrightness};
+    app.seek(4);app.seek(13);
+    app.setDesign({numberBrightness:123});
+    return {before,afterBrightness:app.getProject().design.numberBrightness,
+      savedBrightness:JSON.parse(localStorage.getItem(key)).design.numberBrightness,
+      keyframes:JSON.parse(localStorage.getItem(key)).timeline.keyframes.length};
+  },key);
+  assert.deepEqual(result.before,{ready:true,loadingHidden:true,loadingText:result.before.loadingText,warningHidden:true,brightness:200});
+  assert.doesNotMatch(result.before.loadingText,/字体加载失败/);
+  assert.equal(result.afterBrightness,123);
+  assert.equal(result.savedBrightness,123);
+  assert.equal(result.keyframes,2);
+});
+
+test('the template library keeps valid templates when a legacy template exceeds new limits',async t=>{
+  const key='signal-studio-custom-templates-v1';
+  const valid=(await import('../../dist/templates.js')).createTemplateFromProject(createDefaultProject(),{id:'good-template',name:'正常模板'});
+  const legacyProject=createDefaultProject();
+  legacyProject.design.labelGlowStrength=9;
+  const legacy={id:'legacy-template',name:'旧版模板',note:'original-data',project:legacyProject};
+  const page=await studio(t,{storage:{[key]:JSON.stringify([legacy,valid])}});
+  const before=await page.evaluate(()=>({
+    ids:[...document.querySelectorAll('.template-card-select')].map(button=>button.dataset.templateId),
+    status:document.getElementById('template-status').textContent,
+    stored:JSON.parse(localStorage.getItem('signal-studio-custom-templates-v1'))
+  }));
+  assert.ok(before.ids.includes('good-template'));
+  assert.ok(!before.ids.includes('legacy-template'));
+  assert.match(before.status,/1 个旧版或异常模板无法读取/);
+  await page.evaluate(()=>{window.prompt=()=> '新保存的模板';document.getElementById('template-save').click();});
+  const after=await page.evaluate(async()=>{
+    const {loadCustomTemplates}=await import('./templates.js');
+    const stored=JSON.parse(localStorage.getItem('signal-studio-custom-templates-v1'));
+    return {stored,loaded:loadCustomTemplates(localStorage).map(template=>template.id),
+      status:document.getElementById('template-status').textContent};
+  });
+  assert.deepEqual(after.stored.at(-1),legacy);
+  assert.ok(after.stored.some(template=>template.id==='good-template'));
+  assert.ok(after.stored.some(template=>template.id.startsWith('custom-')));
+  assert.deepEqual(after.loaded.slice(0,2),['good-template',after.stored.find(template=>template.id.startsWith('custom-')).id]);
+  assert.match(after.status,/模板已保存在本机/);
+});
+
+test('a draft that fails during rendering falls back to a usable editor and stays untouched',async t=>{
+  const key='signal-studio-full-project-v2';
+  const broken=createDefaultProject({meta:{name:'损坏的草稿'},options:[{id:'bad',label:'BAD',value:'1'}],timeline:{keyframes:[
+    {id:'unknown-design',path:'design.notARealField',time:0,value:1,easing:'linear'}
+  ]}});
+  const original=JSON.stringify(broken);
+  const page=await studio(t,{storage:{[key]:original}});
+  const result=await page.evaluate(key=>{
+    const app=ReplicaApp,loading=document.getElementById('loading'),warning=document.getElementById('draft-warning');
+    const before={ready:app.getState().ready,loadingHidden:loading.hidden,loadingText:loading.textContent,
+      warningHidden:warning.hidden,warningText:warning.textContent,name:app.getProject().meta.name,stored:localStorage.getItem(key)};
+    app.setDesign({numberBrightness:145});
+    const after=localStorage.getItem(key);
+    app.importSettings(app.exportSettings());
+    app.setDesign({numberBrightness:162});
+    return {before,after,resumed:warning.hidden,saved:JSON.parse(localStorage.getItem(key)).design.numberBrightness};
+  },key);
+  assert.equal(result.before.ready,true);
+  assert.equal(result.before.loadingHidden,true);
+  assert.doesNotMatch(result.before.loadingText,/字体加载失败/);
+  assert.equal(result.before.warningHidden,false);
+  assert.match(result.before.warningText,/原草稿已保留/);
+  assert.notEqual(result.before.name,'损坏的草稿');
+  assert.equal(result.before.stored,original);
+  assert.equal(result.after,original);
+  assert.equal(result.resumed,true);
+  assert.equal(result.saved,162);
+});

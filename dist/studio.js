@@ -566,12 +566,25 @@ function canSaveDraft(){
 }
 function restoreLocalProject(){
   if(sharedSession)return;
+  const fallback={project:state.project,time:state.time};
   try{
     const saved=localStorage.getItem(fullProjectKey);
     const old=localStorage.getItem('signal-motion-lab.v1');
     if(saved)applyProject(migrateClock(parseProject(saved)),'');
     else if(old&&!localStorage.getItem(OPTION_STORAGE_KEY))applyProject(legacyProject(JSON.parse(old)),'已读取旧配置。');
-  }catch(error){showDraftWarning('原草稿已保留，自动保存已暂停。成功导入项目后将替换草稿并恢复保存。'+error.message);return;}
+  }catch(error){
+    // applyProject mutates the live editor before it finishes drawing. If a
+    // later step throws, put the known-good project back so startup can
+    // continue, while leaving the unreadable draft untouched and read-only.
+    try{
+      state.project=fallback.project;state.time=fallback.time;
+      applyProject(structuredClone(fallback.project),'');
+    }catch(recoveryError){
+      try{applyProject(createDefaultProject({options:defaultCustomOptions}),'');}catch{}
+    }
+    showDraftWarning('原草稿已保留，自动保存已暂停。成功导入项目后将替换草稿并恢复保存。'+error.message);
+    return;
+  }
   return true;
 }
 // Absent fields follow the option name automatically. Empty strings are
@@ -645,16 +658,24 @@ async function startStudio(){
 try{
   renderDesignEditor();await Promise.all([document.fonts.load('900 320px Saira'),document.fonts.load('400 24px Saira'),document.fonts.load('300 32px ReferenceSaira'),document.fonts.load('800 320px ReferenceSaira')]);await document.fonts.ready;
   if(!document.fonts.check('900 320px Saira'))throw new Error('Font unavailable');
-  state.ready=true;
-  const restored=restoreLocalProject();
+}catch{$('loading').textContent='Saira 字体加载失败，请刷新页面重试。';announce('字体尚未就绪。');return;}
+state.ready=true;
+let restored;
+try{
+  restored=restoreLocalProject();
   renderEditor();
   setView(state.view,state.selectedId);
-  setAspect(state.aspect);$('loading').hidden=true;$('play').disabled=false;updatePlayButton();registerTools();
-  savingEnabled=restored===true;
-}catch{$('loading').textContent='Saira 字体加载失败，请刷新页面重试。';announce('字体尚未就绪。');}
-if(state.ready){
-  try{const {initStudioFeatures}=await import('./studio-features.js');await initStudioFeatures(window.ReplicaApp);}
-  catch(error){announce(`Studio 扩展初始化失败：${error.message}`);console.error(error);}
+  setAspect(state.aspect);
+}catch(error){
+  // The fonts are fine; restoration or the first render failed. Keep the
+  // editor usable instead of showing a misleading font error.
+  restored=undefined;
+  try{state.project=createDefaultProject({options:defaultCustomOptions});applyProject(state.project,'');}catch{}
+  showDraftWarning('原草稿已保留，自动保存已暂停。成功导入项目后将替换草稿并恢复保存。'+error.message);
 }
+$('loading').hidden=true;$('play').disabled=false;updatePlayButton();registerTools();
+savingEnabled=restored===true;
+try{const {initStudioFeatures}=await import('./studio-features.js');await initStudioFeatures(window.ReplicaApp);}
+catch(error){announce(`Studio 扩展初始化失败：${error.message}`);console.error(error);}
 }
 void startStudio();

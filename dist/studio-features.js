@@ -3,7 +3,7 @@ import {addKeyframe,copyKeyframe,moveKeyframe,removeKeyframe} from './keyframes.
 import {SignalRenderer} from './engine.js';
 import {analyzeBeatGrid,getBeatMarkers} from './beat-sync.js';
 import {BUILTIN_THEMES,THEME_COLOR_KEYS,importCustomTheme,normalizeTheme,serializeCustomTheme} from './themes.js';
-import {BUILT_IN_TEMPLATES,addCustomTemplate,applyTemplate,createTemplateFromProject,deleteCustomTemplate,duplicateTemplate,exportTemplate,getTemplatePreviewTime,importTemplate,loadCommunityTemplates,loadCustomTemplates,saveCustomTemplates} from './templates.js';
+import {BUILT_IN_TEMPLATES,addCustomTemplate,applyTemplate,createTemplateFromProject,deleteCustomTemplate,duplicateTemplate,exportTemplate,getTemplatePreviewTime,importTemplate,loadCommunityTemplates,readCustomTemplates,saveCustomTemplates} from './templates.js';
 import {localizedTemplateError,templateMessage} from './template-i18n.js';
 import {createProjectRenderState} from './project-runtime.js';
 import {createShareUrl,decodeShareFragment,SHARE_FRAGMENT_PREFIX} from './share-config.js';
@@ -36,7 +36,8 @@ export async function initStudioFeatures(app=window.ReplicaApp){
   for(const element of document.querySelectorAll('[data-template-i18n-aria]'))element.setAttribute('aria-label',templateText(element.dataset.templateI18nAria));
   let project=app.getProject(),selectedKeyframeId=null,selectedLayerId=null,customThemes=[];
   try{customThemes=JSON.parse(localStorage.getItem('signal-custom-themes-v1')??'[]').map(theme=>normalizeTheme(theme));}catch{customThemes=[];}
-  let customTemplates=[];try{customTemplates=loadCustomTemplates();}catch{customTemplates=[];}
+  let customTemplates=[],customTemplateIssues=[];
+  try{const library=readCustomTemplates();customTemplates=library.templates;customTemplateIssues=library.invalid;}catch{customTemplates=[];customTemplateIssues=[];}
   let communityTemplates=[];try{communityTemplates=await loadCommunityTemplates();}catch(error){report(templateText('communityLoadError',{message:localizedTemplateError(error,templateLocale)}));}
 
   const refreshProject=()=>project=app.getProject();
@@ -230,6 +231,7 @@ export async function initStudioFeatures(app=window.ReplicaApp){
   window.addEventListener('signal-project-change',event=>{project=event.detail.project;reflect();});
   window.addEventListener('pagehide',()=>queue.dispose(),{once:true});
   if(location.hash.startsWith(SHARE_FRAGMENT_PREFIX))safe(()=>{app.setProject(decodeShareFragment(location.hash));refreshProject();report('分享预览不会覆盖本地草稿。要保留修改请导出配置，本地资源需重新选择。');});
-  reflect();return{queue,refresh:reflect};
+  reflect();
+  if(customTemplateIssues.length)report(`${$('template-status')?.textContent?$('template-status').textContent+' ':''}${templateText('preservedInvalidTemplates',{count:customTemplateIssues.length})}`);
+  return{queue,refresh:reflect};
 }
-

@@ -1,4 +1,5 @@
 import {validateOptionText} from './config.js';
+import {isIntegerDesignField} from './design.js';
 export const KEYFRAME_EASINGS=Object.freeze(['linear','ease-in','ease-out','ease-in-out']);
 
 const EASING_ALIASES=Object.freeze({
@@ -141,18 +142,29 @@ function interpolateValue(from,to,t){
   return clone(t<1?from:to);
 }
 
+// Interpolating an integer design field (numberSize, numberWeight, …) between
+// two integer keyframes can land on a fractional value. Those values are valid
+// at runtime as snapped samples, but validateDesign rejects fractions, so every
+// evaluated frame must snap back to the field's integer domain.
+function constrainInterpolatedValue(path,value){
+  const parts=parseKeyframePath(path);
+  if(parts[0]==='design'&&parts.length===2&&isIntegerDesignField(parts[1])&&typeof value==='number'&&Number.isFinite(value))return Math.round(value);
+  return value;
+}
+
 export function interpolateKeyframeTrack(track,time,{baseValue}={}){
   const points=normalizeKeyframes(track),at=finite(time,'预览时间');
   if(!points.length)return clone(baseValue);
-  if(at<points[0].time && ['leftText','rightText'].includes(parseKeyframePath(points[0].path).at(-1)))return clone(baseValue);
-  if(at<points[0].time)return clone(baseValue===undefined?points[0].value:baseValue);
-  if(at>=points.at(-1).time)return clone(points.at(-1).value);
+  const path=points[0].path;
+  if(at<points[0].time && ['leftText','rightText'].includes(parseKeyframePath(path).at(-1)))return clone(baseValue);
+  if(at<points[0].time)return constrainInterpolatedValue(path,clone(baseValue===undefined?points[0].value:baseValue));
+  if(at>=points.at(-1).time)return constrainInterpolatedValue(path,clone(points.at(-1).value));
   let rightIndex=points.findIndex(point=>point.time>at);
-  if(rightIndex<0)return clone(points.at(-1).value);
+  if(rightIndex<0)return constrainInterpolatedValue(path,clone(points.at(-1).value));
   const left=points[rightIndex-1],right=points[rightIndex];
-  if(right.time===left.time)return clone(right.value);
+  if(right.time===left.time)return constrainInterpolatedValue(path,clone(right.value));
   const progress=easingValue(right.easing,(at-left.time)/(right.time-left.time));
-  return interpolateValue(left.value,right.value,progress);
+  return constrainInterpolatedValue(path,interpolateValue(left.value,right.value,progress));
 }
 
 function readProjectPath(project,parts){
