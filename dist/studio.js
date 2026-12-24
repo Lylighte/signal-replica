@@ -16,6 +16,7 @@ import {assertProjectImageAssets} from './render-export.js';
 import {createManagedAudioAsset,getAudioPlaybackState} from './audio-project.js';
 import {LocalFontManager} from './font-manager.js';
 import {assertLayerImageDimensions,inspectLayerImageFile} from './layers.js';
+import {initAboutDialog} from './about-dialog.js';
 const $=id=>document.getElementById(id),initial=resolveOptionSource(APP_CONFIG.optionSource),OPTION_STORAGE_KEY='signal-custom-options-v1',defaultCustomOptions=resolveOptionSource({mode:'custom'});
 function loadDesign(){try{return migratePress(validateDesign(JSON.parse(localStorage.getItem(DESIGN_STORAGE_KEY)??'{}')));}catch{return {...DEFAULT_DESIGN};}}
 function loadCustomOptions(){try{const saved=localStorage.getItem(OPTION_STORAGE_KEY);return saved?validateOptions(JSON.parse(saved)):structuredClone(defaultCustomOptions);}catch{return structuredClone(defaultCustomOptions);}}
@@ -470,13 +471,14 @@ function snapshot(){return structuredClone({project:state.project,options:state.
 $('view-grid').onclick=()=>setView('grid');$('view-single').onclick=()=>setView('single');$('selected-option').onchange=e=>setView('single',e.target.value);
 $('aspect-select').onchange=e=>setAspect(e.target.value);
 $('export-settings').onclick=downloadSettings;
+const aboutDialog=initAboutDialog({dialog:$('about-dialog'),trigger:$('about-open'),closeButtons:[$('about-close'),$('about-close-footer')],body:$('about-body')});
 const advancedDialog=$('advanced-dialog'),advancedOpen=$('advanced-open'),advancedClose=$('advanced-close');
 function closeAdvanced(){if(!advancedDialog.open)return;advancedDialog.close();advancedOpen.setAttribute('aria-expanded','false');advancedOpen.focus({preventScroll:true});}
 advancedOpen.onclick=()=>{if(!advancedDialog.open)advancedDialog.show();advancedOpen.setAttribute('aria-expanded','true');advancedClose.focus({preventScroll:true});};
 advancedClose.onclick=closeAdvanced;
 advancedDialog.addEventListener('cancel',event=>{event.preventDefault();closeAdvanced();});
 advancedDialog.addEventListener('close',()=>advancedOpen.setAttribute('aria-expanded','false'));
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&advancedDialog.open){event.preventDefault();closeAdvanced();}});
+document.addEventListener('keydown',event=>{if(aboutDialog.isOpen())return;if(event.key==='Escape'&&advancedDialog.open){event.preventDefault();closeAdvanced();}});
 $('export-frames').onclick=openFrameExport;$('frame-export-start').onclick=()=>void runFrameExport();
 $('frame-export-cancel').onclick=()=>{if(!frameExportController)return;$('frame-export-status').textContent='正在取消并释放编码资源…';$('frame-export-cancel').disabled=true;frameExportController.abort();};
 $('frame-export-dialog').addEventListener('cancel',event=>{if(frameExportRunning){event.preventDefault();$('frame-export-status').textContent='正在取消并释放编码资源…';$('frame-export-cancel').disabled=true;frameExportController?.abort();}else frameExportSupportRevision++;});
@@ -502,7 +504,7 @@ $('sound').onclick=toggleSound;
 $('fullscreen').onclick=async()=>{try{await $('stage').requestFullscreen();}catch{announce('当前浏览器未允许全屏。');}};$('exit-fullscreen').onclick=()=>document.exitFullscreen();
 document.addEventListener('fullscreenchange',()=>{$('exit-fullscreen').hidden=!document.fullscreenElement;});
 document.addEventListener('keydown',e=>{
-  if(e.target.closest('input,select,textarea,button,[contenteditable="true"]')||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(aboutDialog.isOpen()||e.target.closest('input,select,textarea,button,[contenteditable="true"]')||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.code==='Space'){e.preventDefault();state.playing?pause():void play();}
   if(e.code==='ArrowRight'||e.code==='ArrowLeft'){e.preventDefault();seekPreviewFrame(previewIndex()+(e.code==='ArrowRight'?1:-1));}
 });

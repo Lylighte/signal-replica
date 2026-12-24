@@ -13,7 +13,12 @@
 <body>
   <header class="app-header">
     <div class="identity"><span class="wordmark">SIGNAL<span class="wordmark-dot">.</span></span></div>
-    <div class="header-actions"><button id="template-open" type="button" class="template-open" aria-haspopup="dialog" aria-controls="template-dialog" data-template-i18n="openLibrary">模板</button><a class="github-link" href="https://github.com/Lylighte/signal-replica" target="_blank" rel="noopener noreferrer">GitHub</a></div>
+    <div class="header-actions">
+      <button id="template-open" type="button" class="template-open" aria-haspopup="dialog" aria-controls="template-dialog" data-template-i18n="openLibrary">模板</button>
+      <button id="about-open" type="button" class="header-link about-open" aria-haspopup="dialog" aria-controls="about-dialog" aria-expanded="false">关于</button>
+      <span class="header-action-divider" aria-hidden="true"></span>
+      <a class="github-link" href="https://github.com/Lylighte/signal-replica" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
   </header>
   <main class="workspace">
     <section class="preview" aria-label="动画预览">
@@ -145,6 +150,105 @@
       <p id="frame-export-status" class="form-status" aria-live="polite"></p>
       <div class="frame-export-footer"><button id="frame-export-cancel" type="button" class="quiet-button" hidden>取消导出</button><button id="frame-export-start" type="button" class="play-button">生成 MP4</button></div>
     </form>
+  </dialog>
+  <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title" aria-describedby="about-subtitle">
+    <div class="about-shell">
+      <header class="about-header">
+        <div>
+          <span class="eyebrow">ABOUT · SIGNAL REPLICA</span>
+          <h2 id="about-title">关于 SIGNAL Replica</h2>
+          <p id="about-subtitle" class="about-subtitle">《Phigros》主线第九章曲目 Desultory Signals 开场“难度提升”动画的交互式网页复刻工具。</p>
+        </div>
+        <button id="about-close" type="button" class="about-close" aria-label="关闭关于弹窗">×</button>
+      </header>
+      <div id="about-body" class="about-body">
+        <section class="about-section" aria-labelledby="about-author-title">
+          <div class="about-section-heading">
+            <span class="eyebrow">AUTHOR</span>
+            <h3 id="about-author-title">项目作者</h3>
+          </div>
+          <div class="about-card about-author-card">
+            <div class="about-person-head">
+              <strong class="about-person-name"><a href="https://space.bilibili.com/349533390" target="_blank" rel="noopener noreferrer">Lylighte</a></strong>
+              <span class="about-role about-role-author">原作者</span>
+            </div>
+            <p class="about-copy">SIGNAL Replica 项目创建者与原作者，原始版权声明：<code>Copyright (c) 2026 Lylighte</code>。</p>
+          </div>
+        </section>
+        <section class="about-section" aria-labelledby="about-contributors-title">
+          <div class="about-section-heading">
+            <span class="eyebrow">MAINTAINERS &amp; CONTRIBUTORS</span>
+            <h3 id="about-contributors-title">维护者与贡献者</h3>
+          </div>
+          <p class="about-lead">以下为参与本项目维护、代码与功能改进的维护者与社区贡献者（非项目原作者）：</p>
+          <div class="about-card-list">
+            <div class="about-card">
+              <div class="about-person-head">
+                <strong class="about-person-name"><a href="https://space.bilibili.com/3546628797500221" target="_blank" rel="noopener noreferrer">chujiamo</a></strong>
+                <span class="about-role">维护者</span>
+              </div>
+              <p class="about-copy">贡献浏览器端 MP4 导出，以及音频编辑、关键帧、图层、字体与模板等扩展功能。</p>
+            </div>
+            <div class="about-card">
+              <div class="about-person-head">
+                <strong class="about-person-name"><a href="https://space.bilibili.com/1330332851" target="_blank" rel="noopener noreferrer">uzjhf-836</a></strong>
+                <span class="about-role">贡献者</span>
+              </div>
+              <p class="about-copy">优化原片动画还原度、运动曲线及视觉特效，完善字符滚轮、独立左右标签与多选项同屏显示，新增逐帧预览控制，并改进渲染性能、离线构建、配置兼容性及自动化测试。</p>
+            </div>
+          </div>
+        </section>
+        <section class="about-section" aria-labelledby="about-thanks-title">
+          <div class="about-section-heading">
+            <span class="eyebrow">SPECIAL THANKS</span>
+            <h3 id="about-thanks-title">特别鸣谢</h3>
+          </div>
+          <ul class="about-list">
+            <li>感谢 <a href="https://space.bilibili.com/414149787" target="_blank" rel="noopener noreferrer">Phigros</a>（Pigeon Games / 鸽游），以及主线第九章曲目 <a href="https://www.bilibili.com/video/BV18LHj6XEDR" target="_blank" rel="noopener noreferrer">Desultory Signals</a> 与<a href="https://www.bilibili.com/video/BV1ucaS6BEPr" target="_blank" rel="noopener noreferrer">开场动画</a>创作者。</li>
+            <li>感谢 <a href="https://github.com/Omnibus-Type/Saira" target="_blank" rel="noopener noreferrer">Saira</a> 字体作者（SIL OFL 1.1），以及 <a href="https://github.com/Vanilagy/mediabunny" target="_blank" rel="noopener noreferrer">Mediabunny</a> / <code>@mediabunny/aac-encoder</code>（MPL-2.0）。</li>
+            <li>感谢反馈问题、分享作品与投稿<a href="https://github.com/Lylighte/signal-replica/blob/main/templates/README.md" target="_blank" rel="noopener noreferrer">社区模板</a>的各位用户。</li>
+          </ul>
+        </section>
+        <section class="about-section" aria-labelledby="about-disclaimer-title">
+          <div class="about-section-heading">
+            <span class="eyebrow">DISCLAIMER</span>
+            <h3 id="about-disclaimer-title">非官方同人声明</h3>
+          </div>
+          <div class="about-disclaimer">
+            <p>本项目为爱好者独立开发的非官方同人技术复刻作品，与《Phigros》、Pigeon Games（鸽游）及原曲版权方无任何官方隶属、授权或合作关系。</p>
+            <p>所有动画渲染与音视频导出均在浏览器本地完成，不会上传用户素材。原作名称、演出元素及内置原版音轨（<code>assets/audio.wav</code>）版权归各自原权利人所有，公开分享或再分发前请自行确认素材授权范围。</p>
+          </div>
+        </section>
+        <section class="about-section" aria-labelledby="about-license-title">
+          <div class="about-section-heading">
+            <span class="eyebrow">LICENSE</span>
+            <h3 id="about-license-title">开源协议</h3>
+          </div>
+          <div class="about-license-list">
+            <div class="about-license-item">
+              <span class="about-license-name">项目源码</span>
+              <a href="https://github.com/Lylighte/signal-replica/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+              <span class="about-license-meta">Copyright (c) 2026 Lylighte</span>
+            </div>
+            <div class="about-license-item">
+              <span class="about-license-name">Saira 字体</span>
+              <a href="https://github.com/Lylighte/signal-replica/blob/main/dist/assets/OFL.txt" target="_blank" rel="noopener noreferrer">SIL Open Font License 1.1</a>
+              <span class="about-license-meta">The Saira Project Authors</span>
+            </div>
+            <div class="about-license-item">
+              <span class="about-license-name">Mediabunny / AAC</span>
+              <a href="https://github.com/Lylighte/signal-replica/blob/main/dist/vendor/MPL-2.0.txt" target="_blank" rel="noopener noreferrer">Mozilla Public License 2.0</a>
+              <span class="about-license-meta">Vanilagy/mediabunny</span>
+            </div>
+          </div>
+          <p class="about-note">使用、修改或分发源码时需保留原作者版权及 MIT 许可声明；内置音轨与用户导入素材不自动适用 MIT License。</p>
+        </section>
+      </div>
+      <footer class="about-footer">
+        <span class="about-footer-hint"><kbd>Esc</kbd> 关闭</span>
+        <button id="about-close-footer" type="button" class="quiet-button about-close-footer">关闭</button>
+      </footer>
+    </div>
   </dialog>
   <audio id="soundtrack" preload="metadata"></audio>
   <script type="module" src="studio.js"></script>
