@@ -79,6 +79,10 @@ export const DESIGN_GROUPS=[
 ];
 export const DEFAULT_DESIGN=Object.freeze(Object.fromEntries(DESIGN_FIELDS.map(f=>[f.key,f.value])));
 export const outsideSliderRange=(field,value)=>!field.options&&(value<field.min||value>field.max);
+// Fields declared with a step of one or more only accept integer values.
+// Keyframe interpolation must round them or a frame evaluated between two
+// integer keyframes (for example numberSize 300 → 301) fails validation.
+export const isIntegerDesignField=key=>{const field=byKey.get(key);return Boolean(field&&!field.options&&field.step>=1);};
 export function validateDesign(patch,current=DEFAULT_DESIGN){
   if(!patch||typeof patch!=='object'||Array.isArray(patch))throw new Error('画面参数格式无效。');
   const result={...current};

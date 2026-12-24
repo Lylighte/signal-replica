@@ -4,6 +4,7 @@ import {createDefaultProject,mapSignalTimeToProjectTime,normalizeProject,PROJECT
 export const TEMPLATE_FORMAT='signal-studio-template';
 export const TEMPLATE_VERSION=1;
 export const CUSTOM_TEMPLATE_STORAGE_KEY='signal-studio-custom-templates-v1';
+export const CUSTOM_TEMPLATE_BACKUP_KEY='signal-studio-custom-templates-v1-backup';
 
 const clone=value=>typeof structuredClone==='function'?structuredClone(value):JSON.parse(JSON.stringify(value));
 const freeze=value=>{if(value&&typeof value==='object'&&!Object.isFrozen(value)){Object.freeze(value);for(const child of Object.values(value))freeze(child);}return value;};
@@ -65,6 +66,26 @@ export function normalizeCustomTemplates(templates=[]){
   const builtInIds=new Set(BUILT_IN_TEMPLATES.map(template=>template.id));
   if(normalized.some(template=>builtInIds.has(template.id)))throw new Error('自定义模板不能使用内置模板标识。');
   return normalized;
+}
+
+// Validate custom templates one by one. A legacy template that no longer
+// satisfies the current limits must not make every other saved template
+// unreadable; the rejected entries are reported separately so callers can
+// keep their original JSON untouched.
+export function splitCustomTemplates(templates=[]){
+  if(!Array.isArray(templates))throw new Error('自定义模板列表格式无效。');
+  const builtInIds=new Set(BUILT_IN_TEMPLATES.map(template=>template.id)),ids=new Set(),valid=[],invalid=[];
+  templates.forEach((template,index)=>{
+    try{
+      const next=normalizeTemplate({...template,builtin:false,category:'local'});
+      if(builtInIds.has(next.id))throw new Error('自定义模板不能使用内置模板标识。');
+      if(ids.has(next.id))throw new Error('自定义模板标识不能重复。');
+      ids.add(next.id);valid.push(next);
+    }catch(error){
+      invalid.push({index,id:typeof template?.id==='string'?template.id.trim()||null:null,message:String(error?.message??error),raw:template});
+    }
+  });
+  return{templates:valid,invalid};
 }
 
 export function listTemplates(customTemplates=[]){return[...clone(BUILT_IN_TEMPLATES),...normalizeCustomTemplates(customTemplates)];}
@@ -145,15 +166,56 @@ export function serializeCustomTemplates(templates){return JSON.stringify(normal
 export function parseCustomTemplates(text){
   if(!text)return[];
   let data;try{data=JSON.parse(text);}catch{throw new Error('本地模板数据已损坏。');}
-  return normalizeCustomTemplates(data);
+  return splitCustomTemplates(data).templates;
+}
+
+export function readCustomTemplates(storage=globalThis.localStorage){
+  const text=storage?.getItem?storage.getItem(CUSTOM_TEMPLATE_STORAGE_KEY):null;
+  if(!text)return{templates:[],invalid:[]};
+  let data;try{data=JSON.parse(text);}catch{return{templates:[],invalid:[{index:-1,id:null,message:'本地模板数据已损坏。',raw:text}]};}
+  try{return splitCustomTemplates(data);}
+  catch(error){return{templates:[],invalid:[{index:-1,id:null,message:String(error?.message??error),raw:text}]};}
 }
 
 export function loadCustomTemplates(storage=globalThis.localStorage){
-  if(!storage?.getItem)return[];return parseCustomTemplates(storage.getItem(CUSTOM_TEMPLATE_STORAGE_KEY));
+  if(!storage?.getItem)return[];return readCustomTemplates(storage).templates;
 }
+
+function preservedTemplateEntries(text,normalized){
+  if(!text)return[];
+  let stored;try{stored=JSON.parse(text);}catch{return[];}
+  if(!Array.isArray(stored))return[];
+  const builtInIds=new Set(BUILT_IN_TEMPLATES.map(template=>template.id));
+  const seen=new Set(),preserved=[];
+  for(const raw of stored){
+    let valid=false;
+    try{
+      const parsed=normalizeTemplate({...raw,builtin:false,category:'local'});
+      valid=!builtInIds.has(parsed.id)&&!seen.has(parsed.id);
+      if(valid)seen.add(parsed.id);
+    }catch{}
+    // Valid stored templates are rewritten in normalized form or, when absent
+    // from the saved list, were deliberately deleted by the user. Entries that
+    // never validated are legacy/invalid data and stay in storage verbatim.
+    if(valid)continue;
+    preserved.push(raw);
+  }
+  return preserved;
+}
+
 export function saveCustomTemplates(templates,storage=globalThis.localStorage){
   const normalized=normalizeCustomTemplates(templates);if(!storage?.setItem)throw new Error('当前环境无法保存本地模板。');
-  storage.setItem(CUSTOM_TEMPLATE_STORAGE_KEY,JSON.stringify(normalized));return normalized;
+  const previous=typeof storage.getItem==='function'?storage.getItem(CUSTOM_TEMPLATE_STORAGE_KEY):null;
+  let preserved=[];
+  if(previous){
+    let data,parsed=true;try{data=JSON.parse(previous);}catch{parsed=false;}
+    if(!parsed||!Array.isArray(data)){
+      // The stored value is not a template list at all. Keep its original text
+      // in a backup slot before writing so a later save cannot destroy it.
+      if(storage.getItem(CUSTOM_TEMPLATE_BACKUP_KEY)==null)storage.setItem(CUSTOM_TEMPLATE_BACKUP_KEY,previous);
+    }else preserved=preservedTemplateEntries(previous,normalized);
+  }
+  storage.setItem(CUSTOM_TEMPLATE_STORAGE_KEY,JSON.stringify([...normalized,...preserved]));return normalized;
 }
 
 export function applyTemplate(template){return normalizeProject(normalizeTemplate(template).project);}

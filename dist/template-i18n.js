@@ -12,7 +12,8 @@ const messages={
     invalidTemplateFile:'此文件不是 SIGNAL 模板。',invalidTemplateName:'模板名称无效。',
     communityLoadError:'社区模板载入失败：{message}',communityRegistryError:'社区模板注册表格式无效。',
     communityRegistrationError:'社区模板注册信息无效。',communityEntryError:'社区模板“{id}”注册信息无效。',
-    duplicateCommunity:'社区模板标识“{id}”重复。',communityResourceError:'社区模板资源载入失败：{path}'
+    duplicateCommunity:'社区模板标识“{id}”重复。',communityResourceError:'社区模板资源载入失败：{path}',
+    preservedInvalidTemplates:'{count} 个旧版或异常模板无法读取，原始数据已保留。'
   },
   'zh-TW':{
     openLibrary:'模板',libraryEyebrow:'模板庫',libraryTitle:'模板庫',libraryDescription:'瀏覽官方與社群模板，選擇後套用至目前專案。',
@@ -27,7 +28,8 @@ const messages={
     invalidTemplateFile:'此檔案不是 SIGNAL 模板。',invalidTemplateName:'模板名稱無效。',
     communityLoadError:'社群模板載入失敗：{message}',communityRegistryError:'社群模板註冊表格式無效。',
     communityRegistrationError:'社群模板註冊資訊無效。',communityEntryError:'社群模板「{id}」註冊資訊無效。',
-    duplicateCommunity:'社群模板識別碼「{id}」重複。',communityResourceError:'社群模板資源載入失敗：{path}'
+    duplicateCommunity:'社群模板識別碼「{id}」重複。',communityResourceError:'社群模板資源載入失敗：{path}',
+    preservedInvalidTemplates:'{count} 個舊版或異常模板無法讀取，原始資料已保留。'
   },
   en:{
     openLibrary:'Templates',libraryEyebrow:'Template library',libraryTitle:'Template library',
@@ -45,7 +47,8 @@ const messages={
     invalidTemplateFile:'This is not a SIGNAL template file.',invalidTemplateName:'Template name is invalid.',
     communityLoadError:'Community templates failed to load: {message}',communityRegistryError:'The community template registry is invalid.',
     communityRegistrationError:'A community template registration is invalid.',communityEntryError:'Community template “{id}” has an invalid registration.',
-    duplicateCommunity:'Community template ID “{id}” is duplicated.',communityResourceError:'Community template resource failed to load: {path}'
+    duplicateCommunity:'Community template ID “{id}” is duplicated.',communityResourceError:'Community template resource failed to load: {path}',
+    preservedInvalidTemplates:'{count} legacy or invalid template(s) could not be loaded. Their original data was preserved.'
   }
 };
 
