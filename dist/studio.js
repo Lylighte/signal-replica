@@ -1,5 +1,5 @@
 import {SHARE_FRAGMENT_PREFIX} from './share-config.js';
-import {legacyProject, migrateClock, migratePress} from './project-migration.js';
+import {legacyProject, migrateClock} from './project-migration.js';
 import * as symbols from './reel-symbols.js';
 import {APP_CONFIG,PRESETS,resolveOptionSource,validateOption,validateOptions} from './config.js';
 import {SignalRenderer,getPhase,clamp} from './engine.js';
@@ -18,7 +18,7 @@ import {LocalFontManager} from './font-manager.js';
 import {assertLayerImageDimensions,inspectLayerImageFile} from './layers.js';
 import {initAboutDialog} from './about-dialog.js';
 const $=id=>document.getElementById(id),initial=resolveOptionSource(APP_CONFIG.optionSource),OPTION_STORAGE_KEY='signal-custom-options-v1',defaultCustomOptions=resolveOptionSource({mode:'custom'});
-function loadDesign(){try{return migratePress(validateDesign(JSON.parse(localStorage.getItem(DESIGN_STORAGE_KEY)??'{}')));}catch{return {...DEFAULT_DESIGN};}}
+function loadDesign(){try{return validateDesign(JSON.parse(localStorage.getItem(DESIGN_STORAGE_KEY)??'{}'));}catch{return {...DEFAULT_DESIGN};}}
 function loadCustomOptions(){try{const saved=localStorage.getItem(OPTION_STORAGE_KEY);return saved?validateOptions(JSON.parse(saved)):structuredClone(defaultCustomOptions);}catch{return structuredClone(defaultCustomOptions);}}
 const customOptions=loadCustomOptions(),activeOptions=APP_CONFIG.optionSource.mode==='custom'?customOptions:initial;
 const initialSelected=activeOptions.some(option=>option.id===APP_CONFIG.preview.selectedId)?APP_CONFIG.preview.selectedId:activeOptions[0].id;
@@ -265,6 +265,12 @@ function setAspect(aspect,framing=state.framing){
 }
 function applyProject(input,message='项目已更新。'){
   const next=normalizeProject(input,{fallback:state.project});cancelScrub();pause(false);
+  // A focused panel is rendered from layout.selectedId. Reflect that
+  // same selection in both editors, even for an older inconsistent save.
+  if(next.layout.mode==='focus'||next.layout.mode==='single'){
+    if(input.layout?.selectedId==null && input.preview?.selectedId!=null)next.layout.selectedId=next.preview.selectedId;
+    next.preview.selectedId=next.layout.selectedId;
+  }
   if(next.audio.source==='custom'&&customAudioAsset&&next.audio.name&&next.audio.name!==customAudioAsset.metadata.name){releaseCurrentAudio();}
   state.project=next;state.options=next.options;state.design=next.design;state.view=next.preview.view;state.aspect=next.preview.aspect;state.framing=next.preview.framing;state.selectedId=next.preview.selectedId;state.time=Math.min(state.time,next.timeline.duration);
   if(state.source.mode==='custom'){customDraft=structuredClone(next.options);saveCustomOptions(customDraft);}
@@ -516,6 +522,9 @@ function updateProject(patch,message='项目设置已更新。'){
   if(!patch||typeof patch!=='object'||Array.isArray(patch))throw new Error('项目更新格式无效。');
   const merged={...state.project,...patch};
   for(const key of ['meta','preview','layout','timeline','audio','beat','theme','typography','export','batch'])if(patch[key])merged[key]={...state.project[key],...patch[key]};
+  if(patch.preview?.selectedId!=null && patch.layout?.selectedId==null){
+    merged.layout={...merged.layout,selectedId:patch.preview.selectedId};
+  }
   if(patch.timeline?.stages)merged.timeline.stages={...state.project.timeline.stages,...patch.timeline.stages};
   if(patch.theme?.colors)merged.theme.colors={...state.project.theme.colors,...patch.theme.colors};
   if(patch.typography?.number)merged.typography.number={...state.project.typography.number,...patch.typography.number};
@@ -597,7 +606,8 @@ function reflectSides(){
   for(const id of ['side-left','side-right','side-left-reset','side-right-reset']){
     $(id).disabled=state.source.mode==='preset';
   }
-  const id=state.selectedId!==previousSelection ? state.selectedId : picker.value;
+  const focused=state.view==='single'||state.view==='focus';
+  const id=focused || state.selectedId!==previousSelection ? state.selectedId : picker.value;
   previousSelection=state.selectedId;
   picker.replaceChildren(...state.options.map(o=>new Option(o.label+' · '+o.value,o.id)));
   picker.value=state.options.some(o=>o.id===id)?id:state.selectedId;

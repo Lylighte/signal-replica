@@ -227,11 +227,14 @@ export class SignalRenderer {
     output.restore();
   }
   panel(ctx,option,allOptions,time){
-    const entrance=time<MOTION.numberAppear ? {
-      ...optionEntrance(time,this.design),
-      selectedOpacity:selectedOptionOpacity(time,this.design)
-    } : null;
+    const entrance=time<MOTION.numberAppear ? this.menuEntrance(time,option.legacy) : null;
     motion.panel(this,ctx,option,allOptions,time-REFERENCE_OFFSET,entrance);
+  }
+  menuEntrance(time,legacy){
+    const design=legacy ? {...this.design} : this.design;
+    if(legacy?.pressDepth!=null)design.pressOpacity=(1000-9*legacy.pressDepth)/1000;
+    if(legacy?.introSize!=null)design.introSize=legacy.introSize*1.7/100;
+    return {...optionEntrance(time,design),selectedOpacity:selectedOptionOpacity(time,design)};
   }
   drawPreRollNoise(output,time){
     const amount=preRollNoise(time)*this.design.noiseStrength;
@@ -269,13 +272,16 @@ export class SignalRenderer {
     const largest=Math.max(0,...panels.map(({scale})=>scale));
     this.realtimeGrid=!!scene.realtime && panels.length>1;
     const ratio=largest*this.pixelScale*.75;
-    // Keep the original menu and still-image sampling. Only playing reels
-    // can skip supersampling when their final grid cells are smaller.
-    this.panelRatio=this.realtimeGrid && t>=MOTION.numberAppear
+    // Playback only needs the physical size of a grid cell. Paused frames
+    // and exports retain the full-resolution sampling.
+    this.panelRatio=this.realtimeGrid
       ? clamp(Math.ceil(ratio*8)/8,.25,1)
       : clamp(Math.ceil(ratio*4)/4,1,4);
     this.mapContext(ctx);ctx.translate(shakeX,shakeY);
-    const batch=this.realtimeGrid && motion.rollGrid(this,panels,t-REFERENCE_OFFSET);
+    // Legacy panels may have different palettes, reel clocks or spacing.
+    const batch=this.realtimeGrid && !panels.some(({option})=>option.legacy) && (t<MOTION.numberAppear
+      ? motion.selectionGrid(this,panels,options,t-REFERENCE_OFFSET,this.menuEntrance(t))
+      : motion.rollGrid(this,panels,t-REFERENCE_OFFSET));
     if(t<MOTION.blankAt)panels.forEach(({option,x,y,scale,opacity=1,rotation=0},index)=>{
       const transform=scene.optionTransforms?.[option.id]??{};
       ctx.save();ctx.globalAlpha*=clamp((transform.opacity??1)*opacity,0,1);ctx.translate(x+(transform.x??0),y+(transform.y??0)-jump*28);ctx.rotate((rotation+(transform.rotation??0))*Math.PI/180);ctx.scale(scale*(transform.scale??1),scale*(transform.scale??1));

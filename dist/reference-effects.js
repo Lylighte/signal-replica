@@ -3,11 +3,11 @@
  * The four source clips share the same 24 px tear grid and burst timings.
  * The masks below operate on live glyphs, including user-edited sequences. */
 import {createCanvasColorStyle} from './themes.js';
-const W = 960, H = 720, PAD = 224;
+const PANEL = 960, H = 720, PAD = 224;
 const clamp = value => Math.max(0, Math.min(1, value));
 // Draw in capture coordinates. Source rectangles in drawImage are
 // physical pixels, including when a 4K panel shares the same cut masks.
-let ratio=1;
+let ratio=1, W=PANEL;
 const surface = (w = W, h = H + PAD, scale=ratio) => {
   const canvas = document.createElement('canvas');
   canvas.width=w*scale;
@@ -98,7 +98,9 @@ const echoes = {82:lower,83:full,84:[...upperBand,...lines,...lower],85:negative
 function path(ctx, bars, invert = false) {
   ctx.beginPath();
   if (invert) ctx.rect(0,0,W,H+PAD);
-  for (const [x,y,w,h] of bars) ctx.rect(x*24,y*24,w*24,h*24);
+  for(let left=0;left<W;left+=PANEL){
+    for (const [x,y,w,h] of bars) ctx.rect(left+x*24,y*24,w*24,h*24);
+  }
   ctx.clip('evenodd');
 }
 function fill(ctx, color, opacity, mode = 'source-over') {
@@ -153,7 +155,7 @@ function negativeFrame(ctx, frame, c) {
 // revisited. Generate it only once, with dark scratches and color flecks.
 function texture() {
   if (grainMap) return grainMap;
-  const g = surface(W/2,(H+PAD)/2,1);
+  const g = surface(PANEL/2,(H+PAD)/2,1);
   let seed = 151;
   const random = () => ((seed = Math.imul(seed,1664525)+1013904223|0) >>> 0) / 4294967296;
   for (let i=0; i<400; i++) {
@@ -173,7 +175,7 @@ function staticNoise(ctx, strength) {
   if (strength<=0) return;
   ctx.save();
   ctx.globalAlpha = clamp(strength);
-  ctx.drawImage(texture(),0,0,W,H+PAD);
+  for(let x=0;x<W;x+=PANEL)ctx.drawImage(texture(),x,0,PANEL,H+PAD);
   ctx.restore();
 }
 
@@ -209,8 +211,13 @@ function separate(ctx, offsets, amount, ghost = 0) {
 // The torn patches replay two consecutive exposures. On F79 and F87
 // the outgoing row sits lower than on F80 and F88. Sample its exact
 // 30 Hz time even if the first request lands between two frames.
+export function heldExposure(frame){
+  const key=cutKey(frame);
+  if(key>90 || !cuts[key])return null;
+  return frame>=417 ? 421 : (frame%2 ? 77 : 78);
+}
 function stalledSignal(ctx, frame, c, renderer) {
-  const start = frame>=417 ? 421 : (frame%2 ? 77 : 78);
+  const start = heldExposure(frame);
   const key = ratio + '/' + start + '/' + (renderer.realtime?1:0) + JSON.stringify(c);
   const cached=heldFrames.get(renderer);
   if(cached?.key===key)return cached.held.canvas;
@@ -367,7 +374,8 @@ function scanField(ctx,renderer,frame,c,amount,[depth,phase]){
   ctx.globalAlpha=loss/(1-loss);
   blit(ctx,ctx.canvas,0);
   ctx.restore();
-  renderer.drawSweep(frame,loss,phase);
+  if(W===PANEL)renderer.drawSweep(frame,loss,phase);
+  else ctx.drawImage(renderer.sweepMask(frame,loss,phase),0,0,W,H);
 }
 // F164 retains the stationary shadow while the shifted highlights flatten.
 // These thin scan dropouts sit on top of the soft exposure.
@@ -406,6 +414,14 @@ function soften(ctx, radius) {
   work.clearRect(0,0,W,H);
   blit(work,ctx.canvas);
   ctx.save();
+  // A horizontal strip has independent panes. Keep the outermost sample
+  // of each pane unfiltered so the blur cannot pick up its neighbour.
+  if(W>PANEL){
+    const inset=Math.ceil(3*radius*ratio)/ratio;
+    ctx.beginPath();
+    for(let x=0;x<W;x+=PANEL)ctx.rect(x+inset,0,PANEL-2*inset,H);
+    ctx.clip();
+  }
   ctx.filter='blur('+radius*ratio+'px)';
   ctx.drawImage(work.canvas,0,0,W*ratio,H*ratio,0,0,W,H);
   ctx.restore();
@@ -424,13 +440,16 @@ function tailTexture(frame,c) {
 export function hasEffects(frame){
   return (frame>=74 && frame<=94) || (frame>=140 && frame<=170) || (frame>=417 && frame<=451);
 }
-export function holdsExitFrame(frame){
-  return frame>=421 && frame<=433 && !!cuts[cutKey(frame)];
+// Vertical RGB offsets and the 24px cut mask can run once across a row.
+// The horizontal impulse slices at F162–165 still need isolated panels.
+export function canBatchEffects(frame,c){
+  return (frame<162 || frame>165) && !customFlash(c)?.startsWith('linear-gradient(');
 }
-function apply(ctx, time, c, renderer, drawHeld) {
+function apply(ctx, time, c, renderer, drawHeld, columns=1) {
   const frame = Math.floor(time*30+1e-6);
-  if(ratio!==(renderer?.ratio??1)){
+  if(ratio!==(renderer?.ratio??1) || W!==PANEL*columns){
     ratio=renderer?.ratio??1;
+    W=PANEL*columns;
     work=tint=null;
   }
   if (!hasEffects(frame) || c.glitch===0) return;

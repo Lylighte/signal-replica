@@ -76,6 +76,84 @@ test('opening and editing a shared project never rewrites local drafts',async t=
   assert.deepEqual(result.saved,storage);
 });
 
+test('returning to focus retargets both the suggested text and the new keyframe',async t=>{
+  const page=await studio(t);
+  const result=await page.evaluate(()=>{
+    const $=id=>document.getElementById(id);
+    const change=(id,v)=>{$(id).value=v;$(id).dispatchEvent(new Event('change'));};
+    const app=window.ReplicaApp;
+    app.setView('single','at');
+    const paths=[];
+    for(const toolbar of [true,false]){
+      if(toolbar)$('view-grid').click();else change('display-mode','grid');
+      change('side-option','in');
+      change('keyframe-property','options.selected.leftText');
+      if(toolbar)$('view-single').click();else change('display-mode','focus');
+      const target=$('side-option').value,suggestion=$('keyframe-value').value;
+      $('keyframe-value').value='NEW';
+      $('keyframe-add').click();
+      paths.push([target,suggestion,app.getProject().timeline.keyframes.at(-1).path]);
+      $('keyframe-delete').click();
+    }
+    app.updateProject({layout:{mode:'focus',selectedId:'ez'}});
+    $('keyframe-add').click();
+    paths.push([$('side-option').value,$('keyframe-value').value,app.getProject().timeline.keyframes.at(-1).path]);
+    return paths;
+  });
+  assert.deepEqual(result,[...Array(2).fill(['at','<AT','options.at.leftText']),['ez','<EZ','options.ez.leftText']]);
+});
+
+test('16-panel playback reuses frozen cuts, invalidates edits and tracks the full-quality frame',async t=>{
+  const page=await studio(t);
+  const result=await page.evaluate(async()=>{
+    const {SignalRenderer}=await import('/engine.js');
+    const options=Array.from({length:16},(_,i)=>({id:'o'+i,label:'OPT'+i,value:String(10+i)}));
+    const canvas=document.createElement('canvas');
+    canvas.width=960;canvas.height=540;
+    const renderer=new SignalRenderer(canvas);
+    renderer.setDesign({screenCurve:'flat'});
+    const render=(frame,realtime=true)=>renderer.render(frame/30,options,'grid','o0',{realtime});
+    const pixels=()=>renderer.ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    render(8);
+    const inner=renderer.referencePanel.renderer,roll=inner.rollGrid.bind(inner),captures=[];
+    inner.rollGrid=(frame,items,hold)=>{
+      if(hold)captures.push(frame);
+      return roll(frame,items,hold);
+    };
+    const differences=[];
+    for(const frame of [8,68,91,143,144,145,150,151]){
+      render(frame);
+      const live=pixels();
+      render(frame,false);
+      const still=pixels();
+      let error=0;
+      for(let i=0;i<live.length;i+=4){
+        for(let ch=0;ch<3;ch++)error+=Math.abs(live[i+ch]-still[i+ch]);
+      }
+      differences.push([frame,error/(live.length*.75)]);
+    }
+    options[0].value='99';
+    render(151);
+    renderer.dispose();
+    return {captures,differences};
+  });
+  assert.deepEqual(result.captures,[77,78,77]);
+  for(const [frame,error] of result.differences)assert.ok(error<3,'F'+frame+' mean RGB error '+error);
+});
+
+test('an explicit F61 press survives project import, export and draft restore',async t=>{
+  const page=await studio(t);
+  const press=await page.evaluate(()=>{
+    ReplicaApp.setDesign({pressStart:61/30});
+    ReplicaApp.importSettings(ReplicaApp.exportSettings());
+    return JSON.parse(ReplicaApp.exportSettings()).design.pressStart;
+  });
+  assert.equal(press,61/30);
+  await page.reload();
+  await page.waitForFunction(()=>window.ReplicaApp?.getState().ready && document.querySelector('#theme-number'));
+  assert.equal(await page.evaluate(()=>ReplicaApp.getProject().design.pressStart),61/30);
+});
+
 test('side editor target, keyframes at 2 fps and preset isolation',async t=>{
   const page=await studio(t);
   const result=await page.evaluate(()=>{

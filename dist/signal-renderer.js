@@ -1,4 +1,5 @@
 import {PreviewShutter} from './preview-shutter.js';
+import {presetFamily} from './signal-settings.js';
 import {hasCustomGlow,solidChannels} from './themes.js';
 import * as motion from './motion-data.js';
 import {MAX_CHARS, displayText, magnitude, alphabet, symbolAt} from './reel-symbols.js';
@@ -312,7 +313,7 @@ class SignalRenderer {
       pool.delete(oldest);
     }
     const c=this.type, fonts=c.fonts??{};
-    const family=label ? fonts.textFamily||'Saira' : fonts.numberFamily||(this.fontStyle==='mono'?'Consolas':this.fontStyle==='condensed'?'Impact':'Saira');
+    const family=label ? fonts.textFamily||'Saira' : fonts.numberFamily||presetFamily(this.fontStyle);
     const weight=label?c.labelWeight??400:c.numberWeight??900;
     const original=family==='Saira' && weight===(label?400:900);
     const face=original && c.studio?'ReferenceSaira':family;
@@ -555,11 +556,11 @@ class SignalRenderer {
       const light=lerp(1,track(REEL_LIGHT,f,Math.min(i,4)+1),smooth(blur/120));
       const gain=light*(1+.52*smooth((travelBlur-120)/520)+exposure*smooth((travelBlur-310)/770));
       const radius=Math.ceil((H/2+pitch/2+220*sy+blur/2)/pitch);
-      // The taller three- and four-place glyphs extend past the row pitch
+      // Enlarged singles and the taller three- and four-place glyphs can extend past the row pitch
       // at rest. Fade adjacent rows with each reel's travel, including their
       // glow. Use unwrapped travel so later revolutions never pulse.
       const travel=Math.abs(steps+(H/2-centerY)/pitch);
-      const neighborAlpha=compact || pitchScale<1 ? smooth((travel-.07)/.10) : 1;
+      const neighborAlpha=single || compact || pitchScale<1 ? smooth((travel-.07)/.10) : 1;
       for(let j=-radius;j<=radius;j++){
         const alpha=column.alpha*reveal*(j===0 ? 1 : neighborAlpha);
         if(alpha<=0)continue;
@@ -580,7 +581,10 @@ class SignalRenderer {
         sx*=bodyScale*(1+bloom*(i>=3 ? .055 : .032));
         const cx=480+(x-480)*bodyScale+bodyShift+(text==='1'?-15:0)*sx;
         const cy=text==='1' ? y-3*sy*smooth((f-161)/14)*(1-smooth((f-202)/22)) : y;
-        if(blur>18){
+        // The short entry trails fit a few samples at grid resolution.
+        // Avoid a WebGL readback per cell before the long shutter opens.
+        const entryGrid=this.batchColumns && f<164;
+        if(blur>18 && !entryGrid){
           if(!blurred){
             if(this.realtime)this.previewShutter??=new PreviewShutter(W/2,H/2);
             this.useGPU=!!this.batchColumns || (this.realtime && this.previewShutter.begin());
@@ -604,7 +608,8 @@ class SignalRenderer {
           this.smear(sprite,cx,mid,sx,sy,length,opacity);
         }else {
           const w=(sprite.w??sprite.canvas.width)*sx,h=(sprite.h??sprite.canvas.height)*sy;
-          const samples=blur<1?1:Math.ceil(blur/2)+1;
+          const length=entryGrid ? blur*this.ratio : blur;
+          const samples=length<1?1:Math.ceil(length/2)+1;
           ctx.globalCompositeOperation=samples>1?'lighter':'source-over';
           ctx.globalAlpha=clamp(alpha/samples);
           for(let k=0;k<samples;k++){
@@ -666,7 +671,7 @@ class SignalRenderer {
     const ctx=this.work;
     const longTitle=displayText(c.mainText).length>2;
     const cached=this.lighting;
-    if(this.realtime && cached?.f===f && cached.design===c.studio && cached.theme===c.theme &&
+    if(this.realtime && cached?.f===f && cached.design===c.studio && cached.theme===c.theme && cached.legacy===c.legacy &&
       cached.longTitle===longTitle)return cached;
     // In the capture, the attenuation is fixed to the screen. As the
     // shutter opens the light reaches the corners, without a hard cut.
@@ -706,7 +711,7 @@ class SignalRenderer {
     pixels.clearRect(0,0,W,H);
     pixels.fillStyle=light;
     pixels.fillRect(0,0,W,H);
-    return this.lighting={mask,solid,texture,depth,level,exposure,longTitle,design:c.studio,theme:c.theme,f};
+    return this.lighting={mask,solid,texture,depth,level,exposure,longTitle,design:c.studio,theme:c.theme,legacy:c.legacy,f};
   }
   // During playback, a grid with the original palette can
   // composite the panels together. All the sharp glyphs go to one canvas,
@@ -715,8 +720,8 @@ class SignalRenderer {
     const first=items[0];
     const cols=Math.ceil(Math.sqrt(items.length)),rows=Math.ceil(items.length/cols);
     this.setDesign(first);
-    const gpu=this.previewShutter??=new PreviewShutter(W/2,H/2);
-    if(!gpu.begin(cols,rows))return null;
+    const gpu=f<164 ? null : (this.previewShutter??=new PreviewShutter(W/2,H/2));
+    if(gpu && !gpu.begin(cols,rows))return null;
     const w=this.frame.width,h=this.frame.height,width=w*cols,height=h*rows;
     if(!this.sheet || this.sheet.width!==width || this.sheet.height!==height){
       this.sheet=makeCanvas(width,height);
@@ -726,7 +731,7 @@ class SignalRenderer {
     this.batchColumns=new Map();
     try{
       for(let i=0;i<items.length;i++){
-        gpu.tile(i);
+        gpu?.tile(i);
         ctx.save();
         ctx.translate(i%cols*w,Math.floor(i/cols)*h);
         ctx.scale(this.ratio,this.ratio);
@@ -736,7 +741,7 @@ class SignalRenderer {
         ctx.restore();
       }
     }finally{this.batchColumns=null;}
-    if(gpu.tiles.length)gpu.draw(ctx,width,height);
+    if(gpu?.tiles.length)gpu.draw(ctx,width,height);
 
     const {mask,texture,depth}=this.panelLighting(f,first);
     ctx.save();

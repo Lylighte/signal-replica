@@ -85,10 +85,20 @@ function sanitize(value, key) {
   return result;
 }
 
+// Only carry validated preset fields through v2. In particular a legacy
+// override cannot replace the Studio design, fonts or option identity.
+export function presetOverrides(input){
+  const clean=sanitize(input,'EZ');
+  return Object.fromEntries(Object.entries(clean).filter(([key])=>
+    !['mainText','menuText','leftText','rightText','sourcePreset'].includes(key) && Object.hasOwn(input,key)));
+}
+
+export const presetFamily=style=>style==='mono'?'Consolas':style==='condensed'?'Impact':'Saira';
+
 // Map Studio's global design to per-option values. The two renderers
 // use different coordinate systems, so normalize against their defaults.
-function studioProject(data) {
-  const d = data.design || {}, preview = data.preview || {};
+export function studioPreset(data) {
+  const d = data.design || {};
   const patch = {};
   const mappings = {
     numberSize:['numberSize',320/400], numberWidth:['numberWidth',100/1.15],
@@ -96,8 +106,9 @@ function studioProject(data) {
     glow:['numberGlowStrength',60/.85], glowRadius:['numberGlowRadius',17/45],
     labelSize:['labelSize',32/24], introGap:['optionGap',100/105],
     introSize:['introSize',100/1.7], finalColumns:['finalColumns',1],
+    gatherTime:['selectDuration',43/.85],expandTime:['expandDuration',15/.75],
     finalGap:['finalColumnGap',229/170], rollSpeed:['rollSpeed',1],
-    trail:['motionBlur',70/1.75], glitch:['glitchStrength',75/1.5],
+    trail:['motionBlur',70/1.75], glitch:['glitchStrength',75/1.5], tear:['glitchStrength',100/1.5],
     flashBrightness:['flashBrightness',1], washBrightness:['washBrightness',1],
     brightness:['numberBrightness',100/200], grain:['noiseStrength',25/.8],
     scan:['scanLineStrength',25/.09], scanSpacing:['scanLineSpacing',2/6],
@@ -105,18 +116,32 @@ function studioProject(data) {
   for (const [key,[source,factor]] of Object.entries(mappings)) {
     if (Number.isFinite(d[source])) patch[key] = d[source]*factor;
   }
+  if(Number.isFinite(d.labelLeft))patch.labelLeft=(d.labelLeft-60)*4/3;
+  if(Number.isFinite(d.labelRight))patch.labelRight=(d.labelRight-660)*4/3;
+  if(Number.isFinite(d.pressOpacity))patch.pressDepth=(1-d.pressOpacity)*100/.9;
+  if(Number.isFinite(d.edgeBrightness))patch.vignette=((d.centerBrightness??1)-d.edgeBrightness)*250;
+  const colors=data.theme?.colors, family=data.typography?.number?.family;
+  if(colors?.number && colors.number!=='#ffffff')patch.textColor=colors.number;
+  if(colors?.background && colors.background!=='#000000')patch.bgColor=colors.background;
+  if(family)patch.fontStyle=enums.fontStyle.find(style=>presetFamily(style)===family);
+  if(data.audio?.source==='custom')patch.audioMode='custom';
   if (data.audio?.muted || data.audio?.source === 'none') patch.audioMode = 'silent';
   if (Number.isFinite(data.audio?.volume)) patch.volume = data.audio.volume*100;
+  return sanitize(patch,'EZ');
+}
+
+function studioProject(data) {
+  const patch=studioPreset(data),preview=data.preview??{};
   const keys = [], presets = {};
   let selected;
   for (const [i,option] of data.options.entries()) {
     if (typeof option?.label !== 'string' || !['string','number'].includes(typeof option.value)) throw Error('选项格式错误');
     const label = option.label, id = String(option.id ?? '').toUpperCase();
-    const sourcePreset = [id,label.toUpperCase()].find(k => ORIGINAL_KEYS.includes(k)) || 'EZ';
+    const sourcePreset = [option.sourcePreset,id,label.toUpperCase()].find(k => ORIGINAL_KEYS.includes(k)) || 'EZ';
     const key = ORIGINAL_KEYS.includes(id) && !keys.includes(id) ? id : 'CUSTOM' + (i+1);
     keys.push(key);
     if (option.id != null && option.id === preview.selectedId) selected = key;
-    presets[key] = {...patch, mainText:String(option.value), menuText:label, leftText:option.leftText ?? '<' + label, rightText:option.rightText ?? '>', sourcePreset};
+    presets[key] = {...patch,...presetOverrides(option.legacy??{}), mainText:String(option.value), menuText:label, leftText:option.leftText ?? '<' + label, rightText:option.rightText ?? '>', sourcePreset};
   }
   return {keys,presets,selected,view:preview.view,aspect:preview.aspect};
 }
