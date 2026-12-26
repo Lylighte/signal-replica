@@ -5,10 +5,11 @@ import {DEFAULT_DESIGN,validateDesign} from '../dist/design.js';
 import {validateOption} from '../dist/config.js';
 import {normalizeKeyframe} from '../dist/keyframes.js';
 import {legacyProject} from '../dist/project-migration.js';
-import {createDefaultProject} from '../dist/project-model.js';
+import {createDefaultProject,parseProject,serializeProject} from '../dist/project-model.js';
+import {decode} from '../dist/signal-settings.js';
 import {createProjectRenderState} from '../dist/project-runtime.js';
 import {SignalRenderer} from '../dist/engine.js';
-import {panel} from '../dist/studio-motion.js';
+import {distortionSettings,panel} from '../dist/studio-motion.js';
 import {BUILTIN_THEME_BY_ID,createCanvasColorStyle} from '../dist/themes.js';
 import {createExportRenderer} from '../dist/render-export.js';
 
@@ -48,6 +49,63 @@ test('out-of-bounds label intensity cannot reach a render loop, including via ke
     assert.throws(()=>normalizeKeyframe({id:'bad',path:'design.labelGlowStrength',time:0,value}));
   }
   assert.equal(validateDesign({labelGlowStrength:4}).labelGlowStrength,4);
+});
+
+test('legacy preset controls and per-panel overrides survive a v2 round trip',()=>{
+  const input={version:2,keys:['EZ','AT'],selected:'AT',presets:{
+    EZ:{mainText:'9',rollText:'ab',labelY:13,labelExit:169,flash:15,tear:31,numberSize:260,rollSpeed:2},
+    AT:{mainText:'18',rollText:'XYZ',textColor:'#eeaa11',bgColor:'#010203',fontStyle:'mono',
+      labelLeft:-40,labelRight:24,pressDepth:0,haloHeight:140,gatherTime:36,expandTime:18,
+      introSize:90,vignette:75,inversion:20,tear:55,flash:32,ending:'hold',speed:1.5}
+  }};
+  const project=parseProject(serializeProject(legacyProject(input)));
+  assert.equal(project.theme.colors.number,'#eeaa11');
+  assert.equal(project.theme.colors.background,'#010203');
+  assert.equal(project.typography.number.family,'Consolas');
+  assert.equal(project.design.pressOpacity,1);
+  assert.equal(project.design.labelLeft,30);
+  assert.equal(project.design.labelRight,678);
+  const back=decode(project);
+  for(const key of input.keys)for(const [field,value] of Object.entries(input.presets[key])){
+    assert.equal(back.presets[key][field],value,key+'.'+field);
+  }
+  const state=createProjectRenderState(project,6);
+  const session={...owner(),design:state.design,sceneStyle:state.scene};
+  draw(session,116,state.options[0]);
+  const ez=session.referencePanel.renderer.type;
+  assert.equal(ez.numberSize,260);
+  assert.equal(ez.labelY,13);
+  assert.equal(ez.rollText,'ab');
+  assert.equal(ez.fonts.numberFamily,'Saira');
+  draw(session,116,state.options[1]);
+  assert.equal(session.referencePanel.renderer.type.rollText,'XYZ');
+  assert.equal(session.referencePanel.renderer.type.tear,55);
+});
+
+test('legacy palette endpoints and integer conversion residuals survive migration',()=>{
+  const input={keys:['AT'],presets:{AT:{labelLeft:2,labelSize:18,finalGap:208,
+    textColor:'#ffffff',bgColor:'#000000',glitch:30,flash:42}}};
+  const migrated=parseProject(serializeProject(legacyProject(input)));
+  assert.deepEqual(decode(migrated).presets.AT,decode(input).presets.AT);
+  assert.ok(!legacyProject({keys:['AT'],presets:{AT:{}}}).options[0].legacy);
+});
+
+test('distortion controllers approach the reference continuously from both directions',()=>{
+  assert.equal(distortionSettings(DEFAULT_DESIGN),null);
+  for(const key of ['chromaticStrength','chromaticBandHeight','chromaticOffset','shakeAmplitude',
+    'shakeDuration','shakeStart','shakeRepeatStart','shakeEdge','shakeShoulder']){
+    for(const sign of [-1,1]){
+      const result=distortionSettings({...DEFAULT_DESIGN,[key]:DEFAULT_DESIGN[key]+sign*1e-6});
+      assert.ok(Math.abs(result?.shakeAmplitude??0)<1e-5,key);
+      assert.ok(Math.abs(result?.chromaticStrength??0)<1e-5,key);
+    }
+  }
+  const shake=distortionSettings({...DEFAULT_DESIGN,shakeAmplitude:40});
+  assert.equal(shake.shakeAmplitude,40);
+  assert.equal(shake.chromaticStrength,0);
+  const color=distortionSettings({...DEFAULT_DESIGN,chromaticStrength:1});
+  assert.equal(color.shakeAmplitude,0);
+  assert.equal(color.chromaticStrength,1);
 });
 
 test('narrow all-panel layouts keep all 16 options visible and diagnose low readability',()=>{
@@ -241,6 +299,21 @@ test('F414 custom white glow retains calibrated edge exposure',()=>{
     count++;
   }
   assert.ok(delta/count<3);
+});
+
+test('enlarged singles have no idle neighbors at normal pitch but still roll',()=>{
+  const session=owner();
+  session.design.singleScale=2.5;
+  session.design.numberGlowStrength=0;
+  for(const value of ['8','Z','-8']){
+    const option={...at,value};
+    const data=draw(session,129,option);
+    for(const y of [12,32,688,708])for(let x=140;x<820;x+=6){
+      assert.ok(pixel(data,x,y)<30,value+' at '+x+','+y);
+    }
+    const rolling=draw(session,245,option);
+    assert.ok(!rolling.equals(data));
+  }
 });
 
 test('actual panel lighting scales all color stops and retains transparent red without gray',()=>{

@@ -33,6 +33,7 @@ export function validateOption(option) {
   const value=validateOptionText('value',option.value);
   if (typeof option.id !== 'string' || !option.id.trim()) throw new Error('选项缺少有效标识。');
   const result = {id:option.id,label,value};
+  if(option.legacy!==undefined)result.legacy=settings.presetOverrides(option.legacy);
   for(const key of ['leftText','rightText'])if(option[key]!==undefined)result[key]=validateOptionText(key,option[key]);
   if(['EZ','HD','IN','AT'].includes(option.sourcePreset))result.sourcePreset=option.sourcePreset;
   return result;

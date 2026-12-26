@@ -74,6 +74,7 @@ export async function initStudioFeatures(app=window.ReplicaApp){
   }
 
   function targetOption(){
+    if(project.layout.mode==='focus'||project.layout.mode==='single')return project.layout.selectedId;
     const target=$('side-option').value;
     return project.options.some(o=>o.id===target)?target:project.preview.selectedId;
   }
@@ -228,7 +229,11 @@ export async function initStudioFeatures(app=window.ReplicaApp){
     $('audio-source').value=project.audio.source;$('audio-name').textContent=project.audio.source==='custom'?(app.getCustomAudioBuffer()?project.audio.name:'请重新选择自定义音频文件'):project.audio.source==='original'?'原片音轨':'无音轨';for(const [key,id]of Object.entries(audioFields)){const input=$(id),current=project.audio[key];if(input.type==='checkbox')input.checked=current;else input.value=current??'';}
     for(const [key,id]of Object.entries(beatFields)){const input=$(id);if(input.type==='checkbox')input.checked=project.beat[key];else input.value=project.beat[key];}renderBeatMarkers();renderLayers();renderTemplates();
   }
-  window.addEventListener('signal-project-change',event=>{project=event.detail.project;reflect();});
+  window.addEventListener('signal-project-change',event=>{
+    const previousMode=project.layout.mode,previousId=project.layout.selectedId;
+    project=event.detail.project;reflect();
+    if(previousMode!==project.layout.mode || previousId!==project.layout.selectedId)syncKeyframeInput();
+  });
   window.addEventListener('pagehide',()=>queue.dispose(),{once:true});
   if(location.hash.startsWith(SHARE_FRAGMENT_PREFIX))safe(()=>{app.setProject(decodeShareFragment(location.hash));refreshProject();report('分享预览不会覆盖本地草稿。要保留修改请导出配置，本地资源需重新选择。');});
   reflect();

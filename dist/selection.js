@@ -255,7 +255,8 @@ function layout(option,count,c) {
   const scale = Math.min(1, Math.min(122, 720 / Math.max(1, count - 1) - 8) / Math.max(1,cursor));
   return {letters, offsets: centers.map(x => (x - cursor / 2) * scale), scale};
 }
-function selection(output, time, options, selected, c, idle) {
+// One motion sample and one layout per label, shared by all the panes in a frame.
+export function prepareSelection(time, options, c, idle=false, stamps=null) {
   const sourceFrame = idle ? 0 : Math.max(0, Math.floor(time * 30 + 1e-6));
   // The recorded motion has two phases. Fit both before the first
   // flash, leaving the press and the F074 transition on their cues.
@@ -277,7 +278,21 @@ function selection(output, time, options, selected, c, idle) {
   const entrance=c.entrance;
   const spreadFactor=entrance?.spread ?? 1;
   const xs = positions(count).map(x => 480 + (x - 480) * (c.introGap ?? 100) / 100*spreadFactor);
-  const active = Math.max(0, options.findIndex(o => o.id === selected));
+  const layouts = new Map();
+  const press=entrance ? 1-entrance.selectedOpacity :
+    clamp(Math.min(sourceFrame,12-sourceFrame)/3)*(c.pressDepth??100)/100;
+  const shared=frame<=15 && !press;
+  if(shared)stamps=null; // The identical row is drawn only once.
+  return {
+    frame,shared,
+    draw(output,selected){
+      const active=Math.max(0,options.findIndex(o=>o.id===selected));
+      drawSelection(output,options,c,{active,layouts,xs,press,frame,stamps});
+    }
+  };
+}
+function drawSelection(output,options,c,{active,layouts,xs,press,frame,stamps}) {
+  const count=options.length, d=c.studio, entrance=c.entrance;
   const progress = active === 3 && count === 4
     ? sample(early, frame - 15) / 205
     : sample(center, frame - 15) / 204.5;
@@ -286,11 +301,10 @@ function selection(output, time, options, selected, c, idle) {
     ? (delta, fraction) => exitOffset(active + delta, active, frame, fraction, drift)
     : rowExit(frame, progress, drift);
   const spread = sample(open, frame - 58);
-  const press=entrance ? 1-entrance.selectedOpacity :
-    clamp(Math.min(sourceFrame,12-sourceFrame)/3)*(c.pressDepth??100)/100;
   const zoom=(c.introSize??100)/100*(entrance?.scale??1)*(c.labelSize??32)/32;
   const haloY = .88 * zoom * (c.haloHeight ?? 100) / 100 * (d ? Math.max(.2,d.labelGlowRadius/28) : 1);
   const glow=d ? c.labelGlow : c.glow/60;
+  const lightAt=x=>clamp((1-.97*((x-480)/480)**2)*(d?d.labelBrightness/224:1));
   const blur=(entrance?.blur ?? 0)*4/3;
   const defocus=blur>0 && 'filter' in output;
   if(defocus)focusLayer??=make(960,720);
@@ -303,8 +317,13 @@ function selection(output, time, options, selected, c, idle) {
   options.forEach((option, index) => {
     const chosen = index === active;
     if (!chosen && frame >= 50) return;
-    const {letters, offsets, scale: fit} = layout(option,count,c);
-    const splitIndex=Array.from(option.leftText??'<'+option.label).length;
+    if(!layouts.has(option)){
+      const item=layout(option,count,c);
+      item.splitIndex=Array.from(option.leftText??'<'+option.label).length;
+      layouts.set(option,item);
+    }
+    const item=layouts.get(option);
+    const {letters, offsets, scale: fit, splitIndex} = item;
     const scale = fit * zoom;
     const dim = chosen ? press : 0;
     const opacity=entrance ? entrance.alpha*(1-dim) : 1;
@@ -313,36 +332,62 @@ function selection(output, time, options, selected, c, idle) {
     const delta = index - active;
     const tracking = chosen ? 0 : exit(delta, 1) - exit(delta, 0);
     const spacing = clamp(tracking / 130);
-    letters.forEach(({core, halo}, j) => {
-      const fraction = letters.length===1 ? .5 : j/(letters.length-1);
-      const isolation = chosen && j>=splitIndex ? clamp(spread / 60) : spacing;
-      let shift = chosen ? drift + (j>=splitIndex ? spread : -spread)
-        : exit(delta, fraction);
-      if(!chosen && d){
-        const u=clamp((frame-24)/Math.max(1,d.exitExpandDuration*30));
-        shift+=(fraction-.5)*(d.exitLetterSpread*u-30*clamp((frame-24)/12))*3;
+    // In a dense grid rowExit gives every neighbour on the same side the
+    // same letter spacing. Rasterize that small word once per direction,
+    // sampling the vignette at its centre. Keep the selected word, custom
+    // effects and widely separated letters on the per-glyph path.
+    const stamp=stamps && !chosen && count>=8 && !c.sceneBackground && zoom===1 &&
+      haloY<=1 && glow<=1 && tracking<=48 && d.exitLetterSpread===30 && d.exitExpandDuration===.4;
+    // A word is at most 122px wide plus 48px of tracking. Leave
+    // half a halo at either end, including for the first and last glyph.
+    const origin=stamp ? xs[index]+exit(delta,0)+tracking/2 : 0;
+    if(stamp && (origin < -size || origin > 960+size))return;
+    const side=tracking && delta<0 ? 1 : 0;
+    if(!stamp || !item.stamps?.[side]){
+      let ink=ctx;
+      if(stamp){
+        const canvas=stamps[2*index+side]??=make(2*size,size);
+        item.stamps??=[];
+        item.stamps[side]=canvas;
+        ink=canvas.getContext('2d');
+        ink.clearRect(0,0,2*size,size);
+        ink.globalCompositeOperation='lighter';
       }
-      const x = xs[index] + shift + offsets[j] * zoom;
-      if (x < -half || x > 960 + half) return;
-      const light = clamp((1 - .97 * ((x - 480) / 480) ** 2)*(d?d.labelBrightness/224:1));
-      ctx.globalAlpha = light * (.34 + .42 * Math.max(0, 1 - glow) + isolation * .16) * (entrance ? opacity : 1 - dim * .57);
-      ctx.drawImage(core, x - 24 * scale, 364 - 24 * zoom, 48 * scale, 48 * zoom);
-      if (glow > 0) {
-        const alpha = light * (entrance ? opacity : 1 - dim * .96) * glow * (.96 + isolation * .19);
-        ctx.globalAlpha = clamp(alpha);
-        ctx.drawImage(halo, x - half * scale, 364 - half * haloY, size * scale, size * haloY);
-        if (alpha > 1) {
-          ctx.globalAlpha = clamp(alpha - 1);
-          ctx.drawImage(halo, x - half * scale, 364 - half * haloY, size * scale, size * haloY);
+      letters.forEach(({core, halo}, j) => {
+        const fraction = letters.length===1 ? .5 : j/(letters.length-1);
+        const isolation = chosen && j>=splitIndex ? clamp(spread / 60) : spacing;
+        let shift = chosen ? drift + (j>=splitIndex ? spread : -spread)
+          : exit(delta, fraction);
+        if(!chosen && d){
+          const u=clamp((frame-24)/Math.max(1,d.exitExpandDuration*30));
+          shift+=(fraction-.5)*(d.exitLetterSpread*u-30*clamp((frame-24)/12))*3;
         }
-      }
-    });
+        const x = xs[index] + shift + offsets[j] * zoom + (stamp?size-origin:0);
+        if (!stamp && (x < -half || x > 960 + half)) return;
+        const light = stamp ? 1 : lightAt(x), y=stamp ? half : 364;
+        ink.globalAlpha = light * (.34 + .42 * Math.max(0, 1 - glow) + isolation * .16) * (entrance ? opacity : 1 - dim * .57);
+        ink.drawImage(core, x - 24 * scale, y - 24 * zoom, 48 * scale, 48 * zoom);
+        if (glow > 0) {
+          const alpha = light * (entrance ? opacity : 1 - dim * .96) * glow * (.96 + isolation * .19);
+          ink.globalAlpha = clamp(alpha);
+          ink.drawImage(halo, x - half * scale, y - half * haloY, size * scale, size * haloY);
+          if (alpha > 1) {
+            ink.globalAlpha = clamp(alpha - 1);
+            ink.drawImage(halo, x - half * scale, y - half * haloY, size * scale, size * haloY);
+          }
+        }
+      });
+    }
+    if(stamp){
+      ctx.globalAlpha=lightAt(origin);
+      ctx.drawImage(item.stamps[side],origin-size,364-half);
+    }
   });
   ctx.restore();
   if(defocus){
     output.save();
     output.globalCompositeOperation=c.sceneBackground?'source-over':'lighter';
-    output.filter='blur('+blur+'px)';
+    output.filter='blur('+blur*Math.min(1,output.getTransform().a)+'px)';
     output.drawImage(focusLayer,0,0);
     output.restore();
   }
@@ -352,6 +397,10 @@ function selection(output, time, options, selected, c, idle) {
   output.globalAlpha = clamp((c.scan ?? c.grain ?? 25) / 25 * .05);
   for (let y = 323; y < 405; y += Math.max(1,c.scanSpacing??2)) output.fillRect(0, y, 960, 1);
   output.restore();
+}
+
+function selection(output, time, options, selected, c, idle) {
+  prepareSelection(time,options,c,idle).draw(output,selected);
 }
 
 export { selection, positions, drawBlackLevel, layout };
